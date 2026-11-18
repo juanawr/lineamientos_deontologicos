@@ -1,0 +1,5 @@
+experimento,f1_macro,accuracy
+E4 (texto original),0.318,0.332
+E4m (enmascarado),0.048,0.064
+E5 (13 clases),0.798,0.796
+"E5m (13 clases, enmascarado)",0.63,0.617

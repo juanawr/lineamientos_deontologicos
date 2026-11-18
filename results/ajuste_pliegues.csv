@@ -1,0 +1,11 @@
+escenario,pliegue,f1_svm_e2,f1_ajustado,representacion,C,f1_interno
+E1m,1,0.346,0.389,palabras+caracteres,3.0,0.358
+E1m,2,0.313,0.349,caracteres 2-5,3.0,0.369
+E1m,3,0.35,0.371,caracteres 2-5,3.0,0.364
+E1m,4,0.316,0.356,palabras+caracteres,3.0,0.37
+E1m,5,0.352,0.411,palabras+caracteres,3.0,0.364
+E3m,1,0.532,0.581,palabras+caracteres,1.0,0.5
+E3m,2,0.516,0.558,palabras+caracteres,0.3,0.517
+E3m,3,0.458,0.52,palabras+caracteres,1.0,0.543
+E3m,4,0.52,0.531,palabras+caracteres,3.0,0.529
+E3m,5,0.551,0.601,palabras+caracteres,3.0,0.512

@@ -1,0 +1,13 @@
+,precision,recall,f1-score,support
+Bacteriología,0.551,0.618,0.583,304.0
+Enfermería,0.577,0.663,0.617,335.0
+Fisioterapia,0.569,0.552,0.56,203.0
+Medicina,0.544,0.583,0.563,523.0
+Odontología,0.598,0.575,0.586,593.0
+Optometría,0.677,0.624,0.649,439.0
+Psicología,0.669,0.634,0.651,487.0
+Terapia Ocupacional,0.745,0.678,0.71,267.0
+Terapia Respiratoria,0.153,0.137,0.145,131.0
+accuracy,0.594,0.594,0.594,0.594
+macro avg,0.565,0.563,0.563,3282.0
+weighted avg,0.596,0.594,0.594,3282.0

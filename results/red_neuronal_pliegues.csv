@@ -1,0 +1,26 @@
+pliegue,modelo,f1_macro,segundos
+1,Regresión logística,0.523,4.256
+1,SVM lineal (E2),0.532,0.242
+1,SVM lineal ajustada,0.581,1.605
+1,MLP 1 capa (256),0.453,7.864
+1,"MLP 2 capas (512, 128)",0.467,26.616
+2,Regresión logística,0.509,3.44
+2,SVM lineal (E2),0.516,0.198
+2,SVM lineal ajustada,0.561,1.751
+2,MLP 1 capa (256),0.447,9.341
+2,"MLP 2 capas (512, 128)",0.472,28.219
+3,Regresión logística,0.449,3.658
+3,SVM lineal (E2),0.458,0.229
+3,SVM lineal ajustada,0.52,1.644
+3,MLP 1 capa (256),0.394,9.512
+3,"MLP 2 capas (512, 128)",0.392,45.188
+4,Regresión logística,0.508,3.628
+4,SVM lineal (E2),0.52,0.237
+4,SVM lineal ajustada,0.545,1.63
+4,MLP 1 capa (256),0.439,8.206
+4,"MLP 2 capas (512, 128)",0.462,26.669
+5,Regresión logística,0.549,5.844
+5,SVM lineal (E2),0.551,0.225
+5,SVM lineal ajustada,0.597,1.792
+5,MLP 1 capa (256),0.473,8.587
+5,"MLP 2 capas (512, 128)",0.499,39.933

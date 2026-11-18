@@ -1,0 +1,6 @@
+modelo,f1_media,f1_std,segundos
+Regresión logística,0.508,0.037,4.165
+SVM lineal (E2),0.515,0.035,0.226
+SVM lineal ajustada,0.561,0.03,1.684
+MLP 1 capa (256),0.441,0.029,8.702
+"MLP 2 capas (512, 128)",0.458,0.04,33.325

@@ -1,0 +1,41 @@
+experimento,doc_id,profesion,origen,parrafos,acierto,prediccion_mas_frecuente
+E4 (texto original),CO_MED,Medicina,Colombia,205,0.502,Medicina
+E4 (texto original),CO_ODO,Odontología,Colombia,145,0.186,Medicina
+E4 (texto original),CO_FIS,Fisioterapia,Colombia,139,0.504,Fisioterapia
+E4 (texto original),CO_OPT,Optometría,Colombia,170,0.176,Odontología
+E4 (texto original),CO_ENF,Enfermería,Colombia,122,0.336,Terapia Respiratoria
+E4 (texto original),CO_TO,Terapia Ocupacional,Colombia,125,0.208,Terapia Ocupacional
+E4 (texto original),CO_TR,Terapia Respiratoria,Colombia,112,0.098,Enfermería
+E4 (texto original),CO_BAC,Bacteriología,Colombia,213,0.047,Psicología
+E4 (texto original),CO_PSI,Psicología,Colombia,232,0.211,Bacteriología
+E4 (texto original),INT_GINEBRA,Medicina,Internacional,20,0.85,Medicina
+E4 (texto original),INT_CIEM,Medicina,Internacional,32,0.875,Medicina
+E4 (texto original),INT_OMC,Medicina,Internacional,266,0.688,Medicina
+E4 (texto original),INT_DENT,Odontología,Internacional,448,0.051,Medicina
+E4 (texto original),INT_APTA,Fisioterapia,Internacional,64,0.75,Fisioterapia
+E4 (texto original),INT_CNOO,Optometría,Internacional,269,0.32,Optometría
+E4 (texto original),INT_CIE,Enfermería,Internacional,213,0.352,Enfermería
+E4 (texto original),INT_AOTA,Terapia Ocupacional,Internacional,142,0.444,Terapia Ocupacional
+E4 (texto original),INT_AARC,Terapia Respiratoria,Internacional,19,0.105,Bacteriología
+E4 (texto original),INT_CMQC,Bacteriología,Internacional,91,0.077,Odontología
+E4 (texto original),INT_APA,Psicología,Internacional,255,0.749,Psicología
+E4m (enmascarado),CO_MED,Medicina,Colombia,205,0.088,Odontología
+E4m (enmascarado),CO_ODO,Odontología,Colombia,145,0.021,Medicina
+E4m (enmascarado),CO_FIS,Fisioterapia,Colombia,139,0.007,Terapia Ocupacional
+E4m (enmascarado),CO_OPT,Optometría,Colombia,170,0.065,Odontología
+E4m (enmascarado),CO_ENF,Enfermería,Colombia,122,0.008,Terapia Respiratoria
+E4m (enmascarado),CO_TO,Terapia Ocupacional,Colombia,125,0.0,Psicología
+E4m (enmascarado),CO_TR,Terapia Respiratoria,Colombia,112,0.0,Enfermería
+E4m (enmascarado),CO_BAC,Bacteriología,Colombia,213,0.023,Psicología
+E4m (enmascarado),CO_PSI,Psicología,Colombia,232,0.03,Enfermería
+E4m (enmascarado),INT_GINEBRA,Medicina,Internacional,20,0.9,Medicina
+E4m (enmascarado),INT_CIEM,Medicina,Internacional,32,0.75,Medicina
+E4m (enmascarado),INT_OMC,Medicina,Internacional,266,0.06,Odontología
+E4m (enmascarado),INT_DENT,Odontología,Internacional,448,0.011,Medicina
+E4m (enmascarado),INT_APTA,Fisioterapia,Internacional,64,0.0,Psicología
+E4m (enmascarado),INT_CNOO,Optometría,Internacional,269,0.156,Medicina
+E4m (enmascarado),INT_CIE,Enfermería,Internacional,213,0.009,Psicología
+E4m (enmascarado),INT_AOTA,Terapia Ocupacional,Internacional,142,0.0,Enfermería
+E4m (enmascarado),INT_AARC,Terapia Respiratoria,Internacional,19,0.0,Bacteriología
+E4m (enmascarado),INT_CMQC,Bacteriología,Internacional,91,0.033,Odontología
+E4m (enmascarado),INT_APA,Psicología,Internacional,255,0.216,Fisioterapia

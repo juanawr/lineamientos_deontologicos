@@ -26,3 +26,44 @@ def enmascarar(texto: str) -> str:
 
 def cargar(ruta="data/processed/parrafos.csv") -> pd.DataFrame:
     return pd.read_csv(ruta)
+
+
+SEMILLA = 42
+
+
+def datos_nueve(df: pd.DataFrame) -> pd.DataFrame:
+    """Párrafos de las 9 profesiones con ley colombiana (ley + códigos internacionales)."""
+    return df[df.profesion.isin(PROFESIONES_CON_LEY)].reset_index(drop=True)
+
+
+def particion_cv(n_splits=5, semilla=SEMILLA):
+    """Validación cruzada estratificada y agrupada por artículo/sección (la misma en todos los scripts)."""
+    from sklearn.model_selection import StratifiedGroupKFold
+    return StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=semilla)
+
+
+def modelo_final(C=1.0):
+    """SVM lineal con TF-IDF de palabras (1-2) + n-gramas de caracteres (2-5): la configuración
+    que más veces gana en la validación anidada (ajuste.py)."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.pipeline import FeatureUnion, make_pipeline
+    from sklearn.svm import LinearSVC
+    rep = FeatureUnion([
+        ("palabras", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
+        ("caracteres", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=2, sublinear_tf=True)),
+    ])
+    return make_pipeline(rep, LinearSVC(C=C, class_weight="balanced"))
+
+
+# Enmascarado reforzado (Entrega 3). El análisis de los términos con más peso mostró pistas que el
+# enmascarado básico deja pasar: variantes como "optométrica", siglas de las asociaciones que
+# firman cada código (AOTA, APA, ASHA, HOD...) y números de leyes y artículos ("1981", "2003").
+SIGLAS = ["AOTA", "APA", "APTA", "ASHA", "AARC", "CFN", "CIE", "CMQC", "CNOO", "HOD", "NAPG", "OMC",
+          "OTR", "PCNZ", "SASW", "ANIC", "AMM", "CIEM"]
+RE_EXTRA = re.compile(r"\b(opt\w*metr\w*|terapia\w*|" + "|".join(SIGLAS) + r")\b", re.IGNORECASE)
+RE_NUMERO = re.compile(r"\b\d+\b")
+
+
+def enmascarar_reforzado(texto: str) -> str:
+    texto = RE_EXTRA.sub(" PROFESION ", enmascarar(texto))
+    return RE_NUMERO.sub(" NUM ", texto)
