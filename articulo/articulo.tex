@@ -1,0 +1,579 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+
+% Marca para lo que Juana tiene que completar o revisar antes de entregar.
+% Para comprobar que no queda ninguna: buscar "COMPLETAR" en el PDF.
+\newcommand{\completar}[1]{\textcolor{red}{\textbf{[COMPLETAR: #1]}}}
+
+\title{Proyecto Final de Aprendizaje Automático: \\
+  ¿Se puede reconocer la profesión en un código deontológico? \\
+  \large Clasificación de párrafos de los códigos de las profesiones de la salud y control de la fuga de información}
+\author{Juana Wolff Ramírez \\
+  Grado en Ingeniería Matemática \\
+  Universidad Francisco de Vitoria}
+\date{Curso 2025--2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Los códigos deontológicos de las profesiones de la salud regulan deberes muy parecidos (secreto
+profesional, consentimiento informado, historia clínica, régimen disciplinario), pero cada
+profesión tiene el suyo. Este trabajo estudia si un modelo de aprendizaje automático puede
+reconocer a qué profesión pertenece un párrafo de un código y, sobre todo, \emph{qué} aprende al
+hacerlo. A partir del Anexo~III de los Lineamientos del Ministerio de Salud de Colombia (2022) se
+construye un corpus de 3.799 párrafos de 26 documentos y 15 profesiones. Se comparan modelos
+lineales (Naive Bayes, regresión logística, SVM), perceptrones multicapa, selección de términos
+con un algoritmo genético y agrupamiento no supervisado, con validación cruzada agrupada por
+artículo y ajuste de hiperparámetros anidado. Con el texto original la SVM lineal alcanza un
+F1-macro de 0,75 en 9 profesiones, pero al ocultar el nombre de la profesión baja a 0,56 (tras
+el ajuste), y cuando el documento de prueba no se ha visto en el entrenamiento cae a 0,05, por
+debajo del azar (0,11). Los modelos no lineales no mejoran a la SVM (0,46 frente a 0,56) y el
+algoritmo genético reduce el vocabulario al 7\,\% con una pérdida de 2,4 puntos, aunque
+chi-cuadrado lo supera con el mismo número de términos. El agrupamiento recupera antes el
+documento que la profesión. La conclusión principal es metodológica: en este corpus el
+rendimiento aparente procede del nombre de la profesión y del estilo de cada documento, y solo
+una validación que separa documentos lo pone de manifiesto.
+\end{abstract}
+
+\section{Introducción}
+
+Las profesiones del Talento Humano en Salud en Colombia se rigen por leyes que incluyen su código
+deontológico: la Ley~23 de 1981 para la medicina~\cite{ley23_1981} y leyes análogas para la
+odontología, la enfermería, la fisioterapia o la psicología, entre otras. En 2022 el Ministerio
+de Salud y Protección Social publicó unos lineamientos para elaborar y actualizar estos
+códigos~\cite{minsalud2022}. Su Anexo~III recopila, en una única hoja de cálculo, el texto de las
+leyes colombianas y de códigos internacionales de referencia para 15 profesiones.
+
+Esta recopilación permite plantear una pregunta concreta de aprendizaje supervisado:
+\emph{dado un párrafo de un código deontológico, ¿a qué profesión pertenece?} La pregunta tiene
+interés práctico (indexar y comparar códigos, detectar qué contenidos son específicos de una
+profesión y cuáles se copian de la ley médica) y metodológico. Los códigos comparten estructura
+y temas, de modo que la clasificación es difícil por el contenido, pero fácil por pistas
+superficiales: el nombre de la profesión aparece explícitamente en hasta el 84\,\% de los párrafos
+de algunas leyes, y cada documento tiene un estilo, una numeración y unas siglas propias. Es un
+caso típico de fuga de información~\cite{kaufman2012} y de confusión entre la clase y el autor o
+la fuente del texto~\cite{stamatatos2009}, un problema conocido también en la clasificación de
+textos jurídicos~\cite{aletras2016}.
+
+El trabajo se organiza alrededor de cinco hipótesis, formuladas en la propuesta del proyecto:
+\begin{description}
+  \item[H1] Un clasificador lineal sobre TF-IDF alcanza un F1-macro $\geq 0{,}70$ en 9 profesiones.
+  \item[H2] Con el nombre de la profesión enmascarado, el clasificador sigue superando claramente al azar.
+  \item[H3] Los modelos no lineales (redes neuronales) no mejoran de forma apreciable a los lineales.
+  \item[H4] Un algoritmo genético puede seleccionar $\leq 10$\,\% del vocabulario perdiendo menos de 5 puntos de F1-macro.
+  \item[H5] El agrupamiento no supervisado separa antes el documento o el ámbito que la profesión.
+\end{description}
+\completar{comprobar que la numeración y la redacción de H1--H5 coinciden con las de la propuesta de la Entrega~1.}
+
+Las contribuciones son: (i) un corpus limpio y trazable de párrafos extraído del Anexo~III, con
+el código de extracción; (ii) un diseño experimental que separa tres fuentes de acierto (nombre
+de la profesión, documento y contenido) mediante enmascarado, validación agrupada y validación
+por documento; (iii) una comparación de modelos lineales, redes neuronales, selección evolutiva
+de características y agrupamiento bajo ese mismo diseño; y (iv) un análisis crítico de por qué el
+rendimiento aparente no se traslada a documentos nuevos.
+
+\section{Descripción del problema y de los datos}
+
+\subsection{Fuente}
+El Anexo~III~\cite{minsalud2022} es un archivo Excel de 13~MB maquetado para leerse: cada
+documento ocupa un rango de celdas de una columna de la pestaña \texttt{A III P1 CDTHS}, las
+leyes colombianas aparecen en dos transcripciones (Juriscol y Secretaría del Senado) y el texto
+se mezcla con encabezados, índices, firmas y notas editoriales. Es una fuente oficial y pública;
+las leyes colombianas son normas de dominio público y los códigos internacionales se citan con su
+fuente original en el propio Excel. Los Anexos~I y~II son documentos PDF descriptivos que se
+usaron solo para localizar y verificar los rangos de cada código.
+
+\subsection{Extracción y limpieza}
+El script \texttt{extract\_dataset.py} recorre los 26 documentos y aplica reglas explícitas:
+usa una sola transcripción de cada ley para no duplicar contenido; normaliza Unicode y
+espacios; descarta metadatos, índices y firmas; descarta encabezados (menos de 5 palabras o más
+de un 80\,\% de mayúsculas), que a su vez abren un nuevo \emph{bloque} (artículo o sección);
+y elimina duplicados exactos dentro de cada documento. Durante la extracción se detectaron y
+corrigieron errores del propio anexo, como un rango invertido en el código de terapia
+ocupacional (AOTA) o una fuente de optometría que remite a la ley de fisioterapia. Cada párrafo
+conserva la fila de origen del Excel, de modo que cualquier dato puede comprobarse contra el
+original.
+
+\subsection{Descripción del corpus}
+El resultado son 3.799 párrafos y 126.264 palabras de 26 documentos y 15 profesiones
+(Tabla~\ref{tab:corpus}). La mediana es de 28 palabras por párrafo (rango intercuartílico
+17--43). Nueve profesiones tienen ley colombiana y al menos un código internacional; las otras
+seis solo tienen un código extranjero, y dos de ellas (Gerontología, 12 párrafos, e
+Instrumentación Quirúrgica, 18) son demasiado pequeñas para un experimento de clasificación. El
+desbalance entre las nueve profesiones principales es moderado: de 131 párrafos (Terapia
+Respiratoria) a 593 (Odontología) (Figura~\ref{fig:eda}a).
+
+\begin{table}[ht]
+\centering
+\caption{Tamaño del corpus por origen de los documentos.}
+\label{tab:corpus}
+\begin{tabular}{lrrr}
+\toprule
+Origen & Documentos & Párrafos & Palabras \\
+\midrule
+Leyes colombianas (9 profesiones) & 9 & 1.463 & 47.319 \\
+Códigos internacionales de esas 9 profesiones & 11 & 1.819 & 60.371 \\
+Códigos internacionales de otras 6 profesiones & 6 & 517 & 18.574 \\
+\midrule
+Total & 26 & 3.799 & 126.264 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figuras/informe_fig1_eda.png}
+\caption{(a) Párrafos por profesión y origen del documento. (b) Distribución de la longitud de
+los párrafos en palabras.}
+\label{fig:eda}
+\end{figure}
+
+\subsection{Fuga de información}
+Entre el 21\,\% (Bacteriología) y el 84\,\% (Fisioterapia) de los párrafos de las leyes
+colombianas nombran explícitamente la profesión (``el odontólogo'', ``la fisioterapia''). Un
+clasificador puede acertar solo con esa palabra, lo que no responde a la pregunta de interés.
+Además, salvo Medicina (cuatro documentos), cada profesión tiene exactamente una ley y uno o dos
+códigos internacionales, de modo que \emph{profesión} y \emph{documento} están casi
+confundidos: reconocer el estilo de un documento equivale, en la práctica, a reconocer su
+profesión. Estas dos observaciones determinan el diseño experimental de la
+Sección~\ref{sec:diseno}.
+
+\section{Metodología}
+
+\subsection{Representación del texto}
+Cada párrafo se representa con TF-IDF~\cite{salton1988} con frecuencia de término sublineal
+($1+\log \mathrm{tf}$), normalización $\ell_2$ y términos que aparecen en al menos dos
+párrafos. Se consideran unigramas, unigramas y bigramas de palabras, y n-gramas de caracteres de
+longitud 2 a 5 dentro de los límites de palabra, que son más robustos a variantes morfológicas
+(``odontólogo'', ``odontológica'') y a diferencias de traducción.
+
+\paragraph{Enmascarado.} Para medir lo que el modelo aprende además del nombre de la profesión, la
+función \texttt{enmascarar} sustituye por el token \texttt{PROFESION} 25 raíces que delatan la
+clase (\texttt{odont*}, \texttt{fisioterap*}, \texttt{psic[óo]log*}, etc.). Todos los
+experimentos se reportan con texto original y enmascarado (sufijo \emph{m}). Tras el análisis de
+la Sección~\ref{sec:interpretabilidad} se definió un \emph{enmascarado reforzado} que oculta
+además las siglas de las asociaciones que firman cada código (AOTA, APA, ASHA\ldots), variantes
+como ``optométrica'' y los números (de leyes y artículos).
+
+\subsection{Modelos}
+\paragraph{Lineales.} Complement Naive Bayes~\cite{rennie2003}, regresión logística multinomial
+con regularización $\ell_2$ y SVM lineal~\cite{cortes1995} uno-contra-resto, que minimiza
+\begin{equation}
+  \min_{\mathbf{w}_c,\,b_c}\ \frac{1}{2}\lVert \mathbf{w}_c\rVert^2 + C\sum_{i} \alpha_{y_i}\,
+  \max\bigl(0,\,1 - t_{ic}(\mathbf{w}_c^\top \mathbf{x}_i + b_c)\bigr)^2,
+\end{equation}
+con $t_{ic}=\pm 1$ según si el párrafo $i$ es de la clase $c$ y pesos $\alpha_{y}$ inversamente
+proporcionales a la frecuencia de cada clase. Los modelos lineales sobre TF-IDF son la
+referencia habitual en clasificación de textos con muchas características dispersas y pocos
+ejemplos~\cite{joachims1998,sebastiani2002,wang2012}.
+
+\paragraph{Redes neuronales.} Perceptrones multicapa~\cite{rumelhart1986} sobre el mismo TF-IDF de
+palabras, con una capa oculta de 256 neuronas o dos de 512 y 128, activación ReLU, salida
+softmax, regularización $\ell_2$ ($\alpha = 10^{-3}$), optimizador Adam~\cite{kingma2015} y
+parada temprana con un 10\,\% del entrenamiento como validación~\cite{chollet2021}.
+
+\paragraph{Algoritmo genético para seleccionar términos.} Cada individuo es una máscara binaria
+$\mathbf{m}\in\{0,1\}^{K}$ sobre los $K = 3.000$ términos con mayor estadístico
+chi-cuadrado~\cite{yang1997} en el entrenamiento (un enfoque híbrido filtro--envoltura;
+véase~\cite{xue2016}). La aptitud es
+\begin{equation}
+  f(\mathbf{m}) = \mathrm{F1}_{\text{macro}}^{\text{val}}\bigl(\text{SVM}(\mathbf{m})\bigr) -
+  \lambda\,\frac{\lVert \mathbf{m}\rVert_1}{V},\qquad \lambda = 0{,}1,
+\end{equation}
+donde $V$ es el tamaño del vocabulario completo y el F1 se mide en una partición de validación
+agrupada tomada solo del conjunto de entrenamiento. Se usa el esquema generacional simple de
+DEAP~\cite{fortin2012,goldberg1989}: población de 80, 100 generaciones, selección por torneo
+de tamaño 3, cruce uniforme ($p_c = 0{,}7$), mutación de 10 bits ($p_m = 0{,}3$) y élite de un
+individuo. Una primera versión que buscaba directamente sobre todo el vocabulario (unos 14.000
+bits) apenas se alejaba de la población inicial aleatoria en 40 generaciones, y por eso se
+restringió el espacio de búsqueda.
+
+\paragraph{Agrupamiento.} Los párrafos enmascarados se proyectan con TF-IDF y SVD truncada a 100
+dimensiones (análisis semántico latente~\cite{deerwester1990}) y se normalizan. Se aplican
+$k$-medias~\cite{lloyd1982} y el método jerárquico de Ward~\cite{ward1963}, y cada partición se
+compara con tres etiquetas externas (profesión, documento y origen) mediante la información
+mutua normalizada (NMI)~\cite{vinh2010} y el índice de Rand ajustado (ARI)~\cite{hubert1985}.
+La exploración temática de la Entrega~2 con NMF~\cite{lee1999} se usa como apoyo descriptivo.
+
+\subsection{Diseño experimental}\label{sec:diseno}
+\paragraph{Escenarios.} Se definen cinco escenarios de clasificación, cada uno con texto original
+y enmascarado:
+\begin{description}
+  \item[E1] Solo las 9 leyes colombianas (1.463 párrafos, 9 clases).
+  \item[E2] Entrenar con las leyes colombianas y probar con los códigos internacionales de las
+  mismas 9 profesiones.
+  \item[E3] Las 9 profesiones con todos sus documentos (3.282 párrafos). Es el escenario principal.
+  \item[E4] Validación \emph{por documento} (\emph{leave-one-document-out}) sobre E3: cada uno de
+  los 20 documentos se usa una vez como prueba y el modelo se entrena con los otros 19.
+  \item[E5] 13 profesiones (se excluyen las dos con menos de 20 párrafos).
+\end{description}
+
+\paragraph{Validación.} En E1, E3 y E5 se usa validación cruzada estratificada y \emph{agrupada}
+de 5 pliegues (\texttt{StratifiedGroupKFold}), donde el grupo es el artículo o sección, para que
+párrafos del mismo artículo, a menudo casi idénticos, no queden a la vez en entrenamiento y
+prueba. Todos los modelos usan exactamente los mismos pliegues (semilla 42), de modo que las
+comparaciones son pareadas. E4 es más estricto: ningún párrafo del documento de prueba se ve en
+el entrenamiento, por lo que mide si se reconoce la profesión en un documento nuevo.
+
+\paragraph{Ajuste de hiperparámetros.} Se usa validación cruzada anidada~\cite{varma2006,cawley2010}:
+dentro de cada pliegue externo, una búsqueda en rejilla con 3 pliegues internos agrupados elige
+la representación (cuatro opciones) y $C\in\{0{,}1;\,0{,}3;\,1;\,3\}$; el modelo elegido se
+evalúa en el pliegue externo, que la búsqueda no ha visto. El algoritmo genético sigue el mismo
+principio: se ejecuta una vez por pliegue externo y su mejor individuo se evalúa en el pliegue de
+prueba.
+
+\paragraph{Métricas.} La métrica principal es el F1-macro~\cite{sokolova2009}, que da el mismo peso
+a cada profesión con independencia de su tamaño. Como referencias se usan el clasificador de la
+clase mayoritaria y el azar con 9 clases equilibradas ($\approx 0{,}11$). Se reportan media y
+desviación típica entre pliegues.
+
+\paragraph{Implementación.} Python 3 con scikit-learn~\cite{pedregosa2011}, DEAP, pandas y
+matplotlib. Cada experimento es un script independiente y reproducible
+(Apéndice~\ref{app:repro}).
+
+\section{Experimentos y resultados}
+
+\subsection{Modelos de referencia y efecto del enmascarado}
+La Tabla~\ref{tab:base} resume los primeros experimentos (Entrega~2) con TF-IDF de palabras y
+los tres modelos lineales. La SVM lineal es la mejor en todos los escenarios, aunque las
+diferencias entre modelos lineales son pequeñas ($\approx 0{,}02$). Con el texto original E3
+supera el umbral de H1 (0,749), pero el enmascarado reduce el F1-macro a la mitad en E1 (de 0,684
+a 0,335) y en un tercio en E3 (de 0,749 a 0,516). Aun así, todos los escenarios enmascarados con
+validación agrupada quedan muy por encima del azar, lo que apoya H2 \emph{dentro de los mismos
+documentos}. E2, en cambio, cae a 0,32 con texto original y a 0,14 enmascarado
+(Figura~\ref{fig:base}).
+
+\begin{table}[ht]
+\centering
+\caption{F1-macro de los modelos lineales (TF-IDF de palabras 1--2, validación agrupada de 5
+pliegues; E2 es una única partición entrenamiento/prueba).}
+\label{tab:base}
+\small
+\begin{tabular}{llcccc}
+\toprule
+Esc. & Datos & Mayoritaria & Compl.\ NB & Reg.\ log. & SVM lineal \\
+\midrule
+E1  & Leyes CO, 9 clases & 0,030 & 0,599 & 0,659 & \textbf{0,684} \\
+E1m & E1 enmascarado & 0,030 & 0,270 & 0,324 & \textbf{0,335} \\
+E3  & Todos los documentos, 9 clases & 0,034 & 0,703 & 0,732 & \textbf{0,749} \\
+E3m & E3 enmascarado & 0,034 & 0,465 & 0,509 & \textbf{0,516} \\
+E2  & Leyes CO $\rightarrow$ internacionales & 0,027 & 0,317 & 0,312 & \textbf{0,322} \\
+E2m & E2 enmascarado & 0,027 & 0,133 & 0,137 & \textbf{0,141} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{figuras/fig4_f1_experimentos.png}
+\caption{F1-macro de la SVM lineal por escenario, con texto original y enmascarado.}
+\label{fig:base}
+\end{figure}
+
+\subsection{Ajuste de hiperparámetros}
+La validación anidada mejora la SVM en todos los pliegues de E1m y E3m (Tabla~\ref{tab:ajuste}).
+En E3m el F1-macro pasa de $0{,}515 \pm 0{,}035$ a $0{,}558 \pm 0{,}034$ y en E1m de
+$0{,}335 \pm 0{,}019$ a $0{,}375 \pm 0{,}025$. La combinación de palabras y n-gramas de
+caracteres se elige en 8 de los 10 pliegues externos, y $C$ suele ser mayor que el valor por
+defecto (menos regularización). Que la configuración sea estable entre pliegues indica que la
+mejora no es un artefacto de la búsqueda. Esta configuración (palabras 1--2 + caracteres 2--5,
+$C=1$) es el \emph{modelo final} que se usa en el resto de experimentos.
+
+\begin{table}[ht]
+\centering
+\caption{Validación cruzada anidada de la SVM lineal (F1-macro en los pliegues externos, media
+$\pm$ desviación típica). ``Elegida'' indica la representación seleccionada en los pliegues
+internos.}
+\label{tab:ajuste}
+\small
+\begin{tabular}{lccp{5.2cm}}
+\toprule
+Escenario & SVM Entrega 2 & SVM ajustada & Elegida (pliegues) \\
+\midrule
+E1m & $0{,}335 \pm 0{,}019$ & $\mathbf{0{,}375 \pm 0{,}025}$ & palabras+caracteres (3), caracteres (2); $C=3$ \\
+E3m & $0{,}515 \pm 0{,}035$ & $\mathbf{0{,}558 \pm 0{,}034}$ & palabras+caracteres (5); $C\in\{0{,}3;1;3\}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Redes neuronales frente a modelos lineales}
+En E3m, con los mismos cinco pliegues, los perceptrones multicapa quedan por debajo de todos los
+modelos lineales (Figura~\ref{fig:modelos}): $0{,}441 \pm 0{,}029$ con una capa y
+$0{,}458 \pm 0{,}040$ con dos, frente a $0{,}561 \pm 0{,}030$ de la SVM ajustada, y con un coste
+de entrenamiento entre 5 y 20 veces mayor. La SVM ajustada gana a la mejor red en los cinco
+pliegues. El resultado confirma H3 en su forma más fuerte: no solo no mejoran, sino que
+empeoran. Es coherente con el tamaño del problema: unos 2.600 párrafos de entrenamiento frente
+a unos 14.000 términos, un régimen en el que los modelos lineales con margen son difíciles de
+superar~\cite{joachims1998,wang2012} y una red con más de 3,5 millones de parámetros se
+sobreajusta pese a la regularización y la parada temprana.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figuras/fig5_comparativa_modelos.png}
+\caption{F1-macro en E3m (texto enmascarado) de todos los modelos con los mismos 5 pliegues
+agrupados. Barras de error: desviación típica entre pliegues. Línea discontinua: azar (1/9).}
+\label{fig:modelos}
+\end{figure}
+
+\subsection{Selección de términos con algoritmo genético}
+El algoritmo genético converge a máscaras con un $7{,}2 \pm 0{,}2$\,\% del vocabulario
+(unos 1.000 términos de 14.000). En el pliegue de prueba, la SVM con esos términos obtiene
+$0{,}491 \pm 0{,}044$, frente a $0{,}515 \pm 0{,}035$ con el vocabulario completo: una pérdida de
+2,4 puntos con menos de la décima parte de los términos, de modo que H4 se cumple. Sin embargo,
+chi-cuadrado con el mismo número de términos obtiene $0{,}535 \pm 0{,}044$, mejor que el
+genético en los cinco pliegues e incluso mejor que el vocabulario completo.
+
+La Figura~\ref{fig:ga} explica por qué. La aptitud del mejor individuo sube de forma continua
+hasta 0,66--0,72 en la validación interna, pero el F1 en prueba se queda en 0,49: el algoritmo
+sobreajusta la partición de validación que usa como función objetivo, un fenómeno descrito por
+Ng~\cite{ng1997}. Con 3.000 bits y una sola partición de validación de unos 650 párrafos, hay
+muchas máscaras que aciertan por casualidad en esa partición concreta. La selección por
+chi-cuadrado, que no optimiza directamente sobre la validación, generaliza mejor.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figuras/fig6_evolucion_genetico.png}
+\caption{Evolución del algoritmo genético en los cinco pliegues externos (aptitud en la validación
+interna) comparada con el F1-macro en prueba del mejor individuo y del vocabulario completo.}
+\label{fig:ga}
+\end{figure}
+
+\subsection{Generalización a documentos no vistos}
+La validación por documento (E4) es la prueba más exigente y la más reveladora
+(Tabla~\ref{tab:general}, Figura~\ref{fig:lodo}). Con texto original el F1-macro baja a 0,318;
+con texto enmascarado, a 0,048, por debajo del azar. Las únicas excepciones son dos códigos
+internacionales de Medicina (Declaración de Ginebra, 90\,\%, y Código Internacional de Ética
+Médica, 75\,\%), precisamente la única profesión con varios documentos en el entrenamiento, y en
+menor medida Psicología (APA, 22\,\%) y Optometría (16\,\%). Para el resto, el modelo asigna
+casi todos los párrafos de un documento nuevo a \emph{otra} profesión, normalmente una cuyo
+documento se parece en estilo: las leyes colombianas se confunden entre sí (Terapia
+Respiratoria con Enfermería, Fisioterapia con Terapia Ocupacional) porque comparten la
+estructura de la Ley~23 de 1981.
+
+El resultado por debajo del azar tiene una explicación directa. Al quitar un documento, su
+profesión pierde la mitad o más de sus ejemplos de entrenamiento, mientras que el documento de
+prueba sigue pareciéndose en estilo a los documentos de otras profesiones de su mismo origen.
+El modelo no ha aprendido ``qué es la fisioterapia'', sino ``cómo está escrito el documento de
+fisioterapia''.
+
+E5 ilustra el efecto contrario: con 13 profesiones el F1-macro \emph{sube} (0,798 original, 0,630
+enmascarado), porque las cuatro profesiones añadidas tienen un único documento y, por tanto,
+reconocer el documento equivale a acertar la clase.
+
+\begin{table}[ht]
+\centering
+\caption{Generalización entre documentos y número de clases (SVM ajustada, F1-macro).}
+\label{tab:general}
+\begin{tabular}{lcc}
+\toprule
+Escenario & Texto original & Enmascarado \\
+\midrule
+E3: 9 clases, validación agrupada por artículo & 0,749$^{*}$ & 0,558 \\
+E2: leyes CO $\rightarrow$ códigos internacionales & 0,322$^{*}$ & 0,141$^{*}$ \\
+E4: 9 clases, validación por documento & 0,318 & 0,048 \\
+E5: 13 clases, validación agrupada por artículo & 0,798 & 0,630 \\
+\bottomrule
+\multicolumn{3}{l}{\footnotesize $^{*}$ SVM de la Entrega 2 (palabras 1--2, $C=1$).}
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\textwidth]{figuras/fig7_lodo_por_documento.png}
+\caption{E4m: proporción de párrafos de cada documento no visto que se asignan a su profesión.}
+\label{fig:lodo}
+\end{figure}
+
+\subsection{Agrupamiento no supervisado}
+Los grupos naturales del texto enmascarado son débiles: la silueta de $k$-medias no supera 0,07
+para ningún $k$ entre 2 y 20. Aun así, para cualquier $k \geq 3$ los grupos comparten más
+información con el \emph{documento} que con la profesión, y más con la profesión que con el
+origen (Figura~\ref{fig:clustering}). Con $k=9$, $k$-medias obtiene NMI = 0,22 con el documento,
+0,15 con la profesión y 0,11 con el origen (ARI 0,09, 0,06 y 0,05); Ward da el mismo orden. Hay
+que matizar que la NMI tiende a crecer con el número de categorías de la referencia~\cite{vinh2010},
+y el documento tiene 20 frente a 9, pero el ARI, corregido por azar, mantiene el mismo orden. H5
+se cumple en su versión ``documento antes que profesión'', no en la de ``ámbito'' (ley
+colombiana frente a código internacional), que es la etiqueta peor recuperada.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.7\textwidth]{figuras/fig8_clustering_nmi.png}
+\caption{Información mutua normalizada entre los grupos de $k$-medias y cada etiqueta, según el
+número de grupos.}
+\label{fig:clustering}
+\end{figure}
+
+\subsection{Interpretabilidad y análisis de errores}\label{sec:interpretabilidad}
+Los términos con mayor peso en la SVM enmascarada (Tabla~\ref{tab:terminos}) mezclan contenido
+propio de cada profesión (``laboratorio'' y ``animales'' en Bacteriología, ``cuidado'' en
+Enfermería, ``prótesis'' en Odontología, ``visual'' en Optometría) con pistas del documento:
+siglas de asociaciones (``aota'', ``aarc'', ``hod''), años de leyes (``1981'', ``2003''),
+fórmulas de estilo (``mis'', ``prometer'' en los juramentos) y raíces que el enmascarado no
+cubría (``optométrica'', ``terapia''). Para medir su efecto se repitió el experimento con el
+enmascarado reforzado: E3m baja de 0,563 a 0,537 (F1 sobre el conjunto de predicciones fuera de pliegue, con la configuración final fija) y E4m se mantiene en 0,047. Las siglas y
+números explican una parte pequeña del acierto; el grueso de la señal de documento está en el
+estilo y la estructura, que no se puede enmascarar con una lista de palabras.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Términos con mayor peso por profesión en la SVM lineal (palabras, texto enmascarado).}
+\label{tab:terminos}
+\begin{tabular}{lp{11.5cm}}
+\toprule
+Profesión & Términos \\
+\midrule
+Bacteriología & laboratorio, animales, son deberes, deberes frente, institución, de 2003, investigaciones \\
+Enfermería & etico de, de cuidado, cuidados, nacional etico, cuidado de, enseñar \\
+Fisioterapia & articulo, paragrafo, pacientes clientes, hod, intervención profesional \\
+Medicina & mis, profesion colegial, mi, 1981, enfermo, asistencial \\
+Odontología & art, organización colegial, tratamientos, del secreto, prometer, prótesis, 1989 \\
+Optometría & optométrica, visual, etica optométrica, phd, msc, www, visuales \\
+Psicología & bioético, deontológico bioético, psicológicos, departamental bioético \\
+Terapia Ocupacional & tribunal disciplinario, palabras clave, aota, principio, informe \\
+Terapia Respiratoria & de terapia, etica de, terapia, departamental de, aarc, parágrafo \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La matriz de confusión de E3m con el modelo final (Figura~\ref{fig:confusion}) muestra que
+Terapia Ocupacional (F1 0,71), Psicología y Optometría (0,65) son las clases más
+reconocibles, y Terapia Respiratoria la peor con diferencia (0,15): tiene solo 131 párrafos,
+su código internacional apenas aporta 19 y su ley reproduce casi literalmente la estructura de
+las leyes de Enfermería y Medicina. Los errores con mayor confianza son párrafos genéricos
+(deberes con los colegas, procedimiento disciplinario) que aparecen con redacción casi idéntica
+en varias leyes, y para los que la etiqueta ``correcta'' es, en realidad, indeterminable a partir
+del texto.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.6\textwidth]{figuras/fig9_confusion_e3m.png}
+\caption{Matriz de confusión normalizada por filas de la SVM ajustada en E3m (predicciones fuera
+de pliegue).}
+\label{fig:confusion}
+\end{figure}
+
+\section{Conclusiones y líneas futuras}
+
+\paragraph{Conclusiones.} La Tabla~\ref{tab:hipotesis} resume el contraste de las hipótesis.
+El resultado central es que el rendimiento de un clasificador de profesiones sobre códigos
+deontológicos depende casi por completo de cómo se valide. Con validación aleatoria por
+párrafos y texto original un modelo lineal sencillo parece funcionar bien (F1-macro 0,75); al
+ocultar el nombre de la profesión y agrupar por artículo baja a 0,56; y al exigir que reconozca
+la profesión en un documento que no ha visto, cae por debajo del azar. Lo que el modelo aprende
+es, sobre todo, el nombre de la profesión y la huella de cada documento. Los modelos más
+complejos (redes neuronales) o la selección evolutiva de términos no cambian esta conclusión,
+porque no actúan sobre su causa, que está en los datos: hay un único documento por profesión
+en casi todos los casos.
+
+\begin{table}[ht]
+\centering
+\caption{Contraste de las hipótesis del proyecto.}
+\label{tab:hipotesis}
+\begin{tabular}{lp{9.8cm}c}
+\toprule
+& Evidencia & Resultado \\
+\midrule
+H1 & F1-macro 0,749 en E3 con texto original; 0,558 enmascarado; 0,318 por documento & Solo sin enmascarar \\
+H2 & 0,558 en E3m frente a 0,11 de azar, pero 0,048 en E4m & Solo en documentos vistos \\
+H3 & MLP 0,44--0,46 frente a SVM ajustada 0,56 en E3m & Se cumple \\
+H4 & 7,2\,\% del vocabulario, pérdida de 2,4 puntos; chi-cuadrado es mejor & Se cumple \\
+H5 & NMI documento 0,22 $>$ profesión 0,15 $>$ origen 0,11 ($k=9$) & Parcial \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Limitaciones.}
+(i) Con un solo documento por profesión, salvo Medicina, profesión y documento están confundidos
+y no se puede separar del todo su efecto con estos datos. (ii) El enmascarado se basa en listas
+de raíces y siglas y no puede eliminar el estilo de cada documento. (iii) Los códigos
+internacionales son traducciones de origen diverso (España, Costa Rica, EE.~UU., Brasil), lo
+que añade variación de redacción ajena a la profesión. (iv) Con 5 pliegues la estimación de la
+varianza es limitada y las comparaciones entre modelos con diferencias menores de unos 3 puntos
+no son concluyentes. (v) El algoritmo genético usa una única partición de validación interna,
+lo que favorece el sobreajuste observado; tampoco se ajustaron sus parámetros.
+
+\paragraph{Líneas futuras.}
+(1) Ampliar el corpus con más códigos por profesión (otros países, versiones anteriores de las
+leyes), que es la única forma de romper la confusión entre profesión y documento; con varios
+documentos por clase, E4 se convierte en la métrica principal. (2) Reformular la tarea como
+clasificación de \emph{temas} deontológicos (secreto, consentimiento, régimen disciplinario),
+que sí son comunes a todas las profesiones y para los que NMF ya muestra estructura; sería útil
+para comparar qué cubre cada código frente a los lineamientos. (3) En el algoritmo genético,
+usar como aptitud la media de varios pliegues internos y una penalización mayor, o una
+optimización multiobjetivo (NSGA-II) entre F1 y número de términos. (4) Probar representaciones
+preentrenadas en español (por ejemplo, embeddings de oraciones), que podrían capturar
+contenido con menos dependencia del léxico de cada documento, siempre evaluadas con validación
+por documento.
+
+\section*{Uso de herramientas de inteligencia artificial}
+\completar{Este apartado lo exige el enunciado (Sección~5). Debe describir con honestidad qué
+herramientas de IA se han usado, en qué partes (código, redacción, revisión\ldots), con qué
+modelo y versión, por qué se eligieron, cómo se han comprobado los resultados y una reflexión
+crítica sobre sus limitaciones. Por ejemplo: ``Se ha utilizado Claude (Anthropic) como asistente
+para [\ldots]. Todos los resultados se han regenerado ejecutando los scripts del repositorio y
+se han contrastado con [\ldots]''.}
+
+\bibliographystyle{plain}
+\bibliography{referencias}
+
+\appendix
+\section{Reproducibilidad e hiperparámetros}\label{app:repro}
+
+El código, el dataset procesado, las tablas de resultados y las figuras están en el
+repositorio \completar{enlace al repositorio de GitHub}. El Excel del Anexo~III no se versiona
+por su tamaño (13~MB) y debe copiarse en \texttt{data/raw/}. Todos los procesos aleatorios usan
+la semilla 42. Desde la raíz del repositorio:
+
+\begin{verbatim}
+pip install -r requirements.txt
+python src/extract_dataset.py --xlsx "data/raw/<Anexo III>.xlsx"
+python src/eda.py                # Figura 1, temas NMF
+python src/experimentos.py       # Tabla 2, Figura 2
+python src/ajuste.py             # Tabla 3 (validación anidada, ~2 min)
+python src/red_neuronal.py       # Figura 3 (~4 min)
+python src/genetico.py           # Figura 4 (~3 min, 5 procesos)
+python src/generalizacion.py     # Tabla 4, Figura 5
+python src/no_supervisado.py     # Figura 6
+python src/interpretabilidad.py  # Tabla 5, Figura 7, enmascarado reforzado
+python src/figuras_articulo.py   # Figuras 3 y 4
+\end{verbatim}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Hiperparámetros de los modelos finales.}
+\begin{tabular}{lp{10.5cm}}
+\toprule
+Componente & Valores \\
+\midrule
+TF-IDF palabras & n-gramas 1--2, \texttt{min\_df}=2, tf sublineal, normalización $\ell_2$ \\
+TF-IDF caracteres & \texttt{char\_wb}, n-gramas 2--5, \texttt{min\_df}=2, tf sublineal \\
+SVM lineal & $C=1$ (rejilla $\{0{,}1;0{,}3;1;3\}$), pérdida bisagra al cuadrado, pesos balanceados \\
+Regresión logística & $C=10$, $\ell_2$, pesos balanceados, \texttt{max\_iter}=2000 \\
+MLP & (256) o (512, 128), ReLU, Adam, $\alpha=10^{-3}$, parada temprana (10\,\%, paciencia 5) \\
+Algoritmo genético & $K=3.000$ candidatos chi-cuadrado, población 80, 100 generaciones, torneo 3,
+cruce uniforme $p_c=0{,}7$, mutación 10 bits $p_m=0{,}3$, $p_{\text{inicial}}=0{,}3$, $\lambda=0{,}1$ \\
+Agrupamiento & LSA 100 dimensiones; $k$-medias (\texttt{n\_init}=10) y Ward; $k\in\{2,\dots,20\}$ \\
+Validación & \texttt{StratifiedGroupKFold}, 5 pliegues externos y 3 internos, grupo = artículo/sección \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
