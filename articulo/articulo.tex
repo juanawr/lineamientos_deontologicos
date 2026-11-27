@@ -289,10 +289,13 @@ E2m & E2 enmascarado & 0,027 & 0,133 & 0,137 & \textbf{0,141} \\
 La validación anidada mejora la SVM en todos los pliegues de E1m y E3m (Tabla~\ref{tab:ajuste}).
 En E3m el F1-macro pasa de $0{,}515 \pm 0{,}035$ a $0{,}558 \pm 0{,}034$ y en E1m de
 $0{,}335 \pm 0{,}019$ a $0{,}375 \pm 0{,}025$. La combinación de palabras y n-gramas de
-caracteres se elige en 8 de los 10 pliegues externos, y $C$ suele ser mayor que el valor por
-defecto (menos regularización). Que la configuración sea estable entre pliegues indica que la
-mejora no es un artefacto de la búsqueda. Esta configuración (palabras 1--2 + caracteres 2--5,
-$C=1$) es el \emph{modelo final} que se usa en el resto de experimentos.
+caracteres se elige en 8 de los 10 pliegues externos (en los cinco de E3m). En E1m la búsqueda
+elige siempre $C=3$, el extremo superior de la rejilla (menos regularización); en E3m $C$ varía
+entre 0,3 y 3 sin una tendencia clara, lo que indica que el resultado es poco sensible a $C$
+en ese rango. Que la representación sea estable entre pliegues indica que la mejora no es un
+artefacto de la búsqueda. Para el resto de experimentos se fija como \emph{modelo final} la
+representación elegida (palabras 1--2 + caracteres 2--5) con el valor central $C=1$, sin
+repetir la búsqueda en cada uno.
 
 \begin{table}[ht]
 \centering
@@ -314,7 +317,8 @@ E3m & $0{,}515 \pm 0{,}035$ & $\mathbf{0{,}558 \pm 0{,}034}$ & palabras+caracter
 \subsection{Redes neuronales frente a modelos lineales}
 En E3m, con los mismos cinco pliegues, los perceptrones multicapa quedan por debajo de todos los
 modelos lineales (Figura~\ref{fig:modelos}): $0{,}441 \pm 0{,}029$ con una capa y
-$0{,}458 \pm 0{,}040$ con dos, frente a $0{,}561 \pm 0{,}030$ de la SVM ajustada, y con un coste
+$0{,}458 \pm 0{,}040$ con dos, frente a $0{,}561 \pm 0{,}030$ de la SVM ajustada (modelo final
+con $C=1$ fijo; con la búsqueda anidada completa, 0,558), y con un coste
 de entrenamiento entre 5 y 20 veces mayor. La SVM ajustada gana a la mejor red en los cinco
 pliegues. El resultado confirma H3 en su forma más fuerte: no solo no mejoran, sino que
 empeoran. Es coherente con el tamaño del problema: unos 2.600 párrafos de entrenamiento frente
@@ -400,7 +404,7 @@ E5: 13 clases, validación agrupada por artículo & 0,798 & 0,630 \\
 \end{figure}
 
 \subsection{Agrupamiento no supervisado}
-Los grupos naturales del texto enmascarado son débiles: la silueta de $k$-medias no supera 0,07
+Los grupos naturales del texto enmascarado son débiles: la silueta~\cite{rousseeuw1987} de $k$-medias no supera 0,07
 para ningún $k$ entre 2 y 20. Aun así, para cualquier $k \geq 3$ los grupos comparten más
 información con el \emph{documento} que con la profesión, y más con la profesión que con el
 origen (Figura~\ref{fig:clustering}). Con $k=9$, $k$-medias obtiene NMI = 0,22 con el documento,
@@ -472,9 +476,9 @@ de pliegue).}
 
 \paragraph{Conclusiones.} La Tabla~\ref{tab:hipotesis} resume el contraste de las hipótesis.
 El resultado central es que el rendimiento de un clasificador de profesiones sobre códigos
-deontológicos depende casi por completo de cómo se valide. Con validación aleatoria por
-párrafos y texto original un modelo lineal sencillo parece funcionar bien (F1-macro 0,75); al
-ocultar el nombre de la profesión y agrupar por artículo baja a 0,56; y al exigir que reconozca
+deontológicos depende casi por completo de cómo se valide. Con texto original y validación
+agrupada por artículo un modelo lineal sencillo parece funcionar bien (F1-macro 0,75); al
+ocultar el nombre de la profesión baja a 0,56 incluso tras ajustar el modelo; y al exigir que reconozca
 la profesión en un documento que no ha visto, cae por debajo del azar. Lo que el modelo aprende
 es, sobre todo, el nombre de la profesión y la huella de cada documento. Los modelos más
 complejos (redes neuronales) o la selección evolutiva de términos no cambian esta conclusión,
@@ -522,12 +526,43 @@ contenido con menos dependencia del léxico de cada documento, siempre evaluadas
 por documento.
 
 \section*{Uso de herramientas de inteligencia artificial}
-\completar{Este apartado lo exige el enunciado (Sección~5). Debe describir con honestidad qué
-herramientas de IA se han usado, en qué partes (código, redacción, revisión\ldots), con qué
-modelo y versión, por qué se eligieron, cómo se han comprobado los resultados y una reflexión
-crítica sobre sus limitaciones. Por ejemplo: ``Se ha utilizado Claude (Anthropic) como asistente
-para [\ldots]. Todos los resultados se han regenerado ejecutando los scripts del repositorio y
-se han contrastado con [\ldots]''.}
+De acuerdo con la Sección~5 del enunciado, se declara el uso de inteligencia artificial
+generativa en este trabajo.
+
+\paragraph{Herramienta y versión.} Se ha utilizado Claude, de Anthropic, a través de la
+aplicación claude.ai (función de proyectos, con ejecución de código en un entorno en la nube),
+entre octubre y noviembre de 2026. Las fases finales se realizaron con el modelo Claude
+Opus~5.5. Se eligió por poder trabajar sobre los ficheros del proyecto (el Excel, los scripts y
+el artículo) y ejecutar el código en el mismo entorno, lo que permite comprobar cada resultado
+en lugar de aceptar una respuesta de texto, a diferencia de un buscador o de un asistente sin
+ejecución.
+
+\paragraph{Partes en las que se ha usado.} (i) Exploración del Anexo~III y escritura del
+script de extracción y limpieza; (ii) escritura y depuración de los scripts de experimentos,
+ajuste, red neuronal, algoritmo genético, agrupamiento e interpretabilidad, y de las figuras;
+(iii) propuesta y discusión del diseño experimental, en particular la validación agrupada, el
+enmascarado y la validación por documento; (iv) redacción de un primer borrador de este
+artículo y búsqueda de referencias bibliográficas. La elección del problema, las hipótesis
+H1--H5 (formuladas en la propuesta) y las decisiones finales sobre qué experimentos incluir y
+cómo interpretarlos son responsabilidad de la autora.
+
+\paragraph{Contraste de los resultados.} Todas las cifras del artículo proceden de los ficheros
+de \texttt{results/}, generados al ejecutar los scripts del repositorio desde cero a partir del
+Excel original, y se han comparado con el texto. Los datos del corpus se pueden contrastar con
+el Excel mediante la columna \texttt{fila\_excel}. Las referencias se han contrastado con la
+publicación original (autores, año, revista y páginas), porque los modelos de lenguaje pueden
+inventar o mezclar referencias.
+
+\paragraph{Reflexión crítica.} La herramienta aceleró mucho la parte de programación y permitió
+abordar más experimentos de los que habría sido posible en el plazo, pero tiene límites claros.
+Tiende a proponer resultados con un tono convincente aunque el diseño tenga problemas: la propia
+fuga de información de este trabajo (el nombre de la profesión y el estilo del documento) no se
+habría detectado sin preguntar explícitamente qué estaba aprendiendo el modelo y sin diseñar
+pruebas para refutarlo. También comete errores en detalles que solo se ven al ejecutar el
+código o al leer los datos originales, como los rangos incorrectos del propio anexo. El riesgo
+principal para el aprendizaje es delegar la comprensión.
+\completar{cierra con tus palabras: cómo has revisado tú el código, los resultados y las
+referencias, y tu valoración personal. Borra esta marca al terminar.}
 
 \bibliographystyle{plain}
 \bibliography{referencias}
@@ -536,7 +571,7 @@ se han contrastado con [\ldots]''.}
 \section{Reproducibilidad e hiperparámetros}\label{app:repro}
 
 El código, el dataset procesado, las tablas de resultados y las figuras están en el
-repositorio \completar{enlace al repositorio de GitHub}. El Excel del Anexo~III no se versiona
+repositorio \url{https://github.com/juanawr/clasificacion-codigos-deontologicos}. El Excel del Anexo~III no se versiona
 por su tamaño (13~MB) y debe copiarse en \texttt{data/raw/}. Todos los procesos aleatorios usan
 la semilla 42. Desde la raíz del repositorio:
 

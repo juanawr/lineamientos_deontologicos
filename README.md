@@ -2,6 +2,8 @@
 
 Proyecto final de Aprendizaje Automático (Grado en Ingeniería Matemática, UFV, curso 2025-2026).
 
+**Artículo final:** [`articulo/articulo.pdf`](articulo/articulo.pdf) (fuente LaTeX en `articulo/`).
+
 Se clasifican párrafos de códigos deontológicos según la profesión a la que pertenecen, a partir del
 Anexo III de los *Lineamientos para la elaboración y actualización de códigos deontológicos de las
 profesiones del Talento Humano en Salud* (Ministerio de Salud y Protección Social de Colombia, 2022).
@@ -21,6 +23,8 @@ src/no_supervisado.py    Agrupamiento (k-medias, Ward) y comparación con profes
 src/interpretabilidad.py Términos por clase, matriz de confusión, errores y enmascarado reforzado
 src/figuras_articulo.py  Figuras de resumen del artículo final
 src/figuras_informe.py   Figuras compuestas del informe de la Entrega 2
+reproducir.sh            Ejecuta todo el pipeline y compila el artículo
+articulo/                Artículo final (LaTeX, bibliografía, figuras y PDF)
 data/processed/          Dataset limpio (parrafos.csv)
 figures/                 Figuras generadas
 results/                 Tablas y salidas de los experimentos
@@ -28,10 +32,19 @@ results/                 Tablas y salidas de los experimentos
 
 ## Reproducción
 
+Requisitos: Python 3.11 o superior. El Excel del Anexo III no se versiona por su tamaño (13 MB):
+descárgalo de la publicación del Ministerio de Salud (ver *Fuente*) y cópialo en `data/raw/` con
+su nombre original.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# Copiar el Excel del Anexo III a data/raw/ (no se versiona por su tamaño, 13 MB)
+bash reproducir.sh          # todo el pipeline, unos 15 minutos; compila el artículo si hay latexmk
+```
+
+O paso a paso:
+
+```bash
 python src/extract_dataset.py --xlsx "data/raw/Lineamientos Codigos Deontologicos Parte 4 de 4 Anexo III.xlsx"
 python src/eda.py
 python src/experimentos.py
@@ -43,9 +56,10 @@ python src/generalizacion.py     # ~2 min
 python src/no_supervisado.py     # ~1 min
 python src/interpretabilidad.py  # ~1 min
 python src/figuras_articulo.py
+python src/figuras_informe.py
 ```
 
-Los scripts se ejecutan desde la raíz del repositorio. Todos los procesos aleatorios usan la
+Los scripts se ejecutan desde la raíz del repositorio y escriben en `results/` y `figures/`. Todos los procesos aleatorios usan la
 semilla 42 y todos los modelos comparten los mismos 5 pliegues (`particion_cv` en `src/comun.py`).
 
 ## Resultados principales (F1-macro, 9 profesiones)
@@ -80,3 +94,9 @@ Ministerio de Salud y Protección Social de Colombia (2022). Lineamientos para l
 actualización de códigos deontológicos de las profesiones del Talento Humano en Salud. Anexo III.
 Las leyes colombianas son normas públicas (Juriscol, Secretaría del Senado). Los códigos
 internacionales se citan con su fuente original dentro del propio Excel.
+
+## Uso de inteligencia artificial
+
+En el desarrollo se ha utilizado Claude (Anthropic) como asistente de programación y redacción.
+El detalle (partes, versión, verificación y reflexión crítica) está en el apartado
+*Uso de herramientas de inteligencia artificial* del artículo.
