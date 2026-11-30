@@ -1,28 +1,29 @@
 """
-Selección de términos con un algoritmo genético (DEAP) frente a chi-cuadrado (Entrega 3).
+Selección de términos con un algoritmo genético programado a mano, con los operadores de los
+apuntes de clase ("Implementación de un algoritmo genético manual"), frente a chi-cuadrado.
 
 Hipótesis H4 de la propuesta: con un 10 % del vocabulario o menos se pierden menos de 5 puntos
 de F1-macro.
 
-- Espacio de búsqueda: los CANDIDATOS términos con mayor chi-cuadrado en el entrenamiento
-  (enfoque híbrido filtro + envoltura). Una primera versión sobre todo el vocabulario (~14.000
-  bits) apenas se alejaba de la población inicial aleatoria en 40 generaciones.
-- Individuo: máscara binaria sobre esos candidatos (TF-IDF de palabras 1-2, texto enmascarado).
-- Aptitud: F1-macro de una SVM lineal en una partición de validación agrupada, tomada solo del
-  conjunto de entrenamiento, menos LAMBDA x (fracción de términos usados).
-- Operadores: torneo de 3, cruce uniforme, mutación bit a bit, élite (Hall of Fame).
+- Cromosoma: cadena binaria de K = 3.000 bits; el bit i indica si se usa el término candidato i.
+  Los candidatos son los 3.000 términos con mayor chi-cuadrado en el entrenamiento (enfoque
+  híbrido filtro + envoltura). Una primera versión sobre todo el vocabulario (~14.000 bits)
+  apenas se alejaba de la población inicial aleatoria.
+- Aptitud (mayor es mejor): F1-macro de una SVM lineal en una partición de validación agrupada,
+  tomada solo del conjunto de entrenamiento, menos LAMBDA x (fracción del vocabulario usada).
+- Ciclo de clase: selección por torneo de 2, cruce de un punto (p = 0,7), mutación por volteo
+  de bit (p = 0,001 por bit, unos 3 bits por hijo), elitismo de 2 individuos.
+- Parada: 100 generaciones o 25 generaciones sin mejorar la mejor aptitud (estancamiento).
 - Para cada pliegue externo de E3m se ejecuta el GA y el mejor individuo se evalúa en el pliegue
   de prueba, que el GA no ha visto. Se compara con chi-cuadrado con el mismo número de términos y
   con el vocabulario completo.
 
 Uso: python src/genetico.py   (unos minutos; usa un proceso por pliegue)
 """
-import random
 from multiprocessing import Pool
 
 import numpy as np
 import pandas as pd
-from deap import algorithms, base, creator, tools
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.feature_selection import SelectKBest, chi2
 from sklearn.metrics import f1_score
@@ -31,35 +32,42 @@ from sklearn.svm import LinearSVC
 
 from comun import SEMILLA, cargar, datos_nueve, enmascarar, particion_cv
 
-CANDIDATOS = 3000         # términos preseleccionados por chi-cuadrado sobre los que busca el GA
-POBLACION, GENERACIONES = 80, 100
-P_CRUCE, P_MUTACION = 0.7, 0.3
-P_INICIAL = 0.30          # probabilidad de que un candidato esté activo al crear un individuo
+CANDIDATOS = 3000         # K: longitud del cromosoma
+POBLACION, GENERACIONES, ESTANCAMIENTO = 80, 100, 25
+P_CRUCE = 0.7             # probabilidad de cruce de un punto
+P_MUTACION = 0.001        # probabilidad de voltear cada bit
+ELITE = 2                 # mejores individuos que pasan intactos
+P_INICIAL = 0.30          # probabilidad de que un bit valga 1 en la población inicial
 LAMBDA = 0.10             # penalización por fracción del vocabulario completo usada
-
-creator.create("Aptitud", base.Fitness, weights=(1.0,))
-creator.create("Individuo", np.ndarray, fitness=creator.Aptitud)
 
 
 def svm():
     return LinearSVC(C=1, class_weight="balanced")
 
 
-def cruce_uniforme(a, b, indpb=0.5):
-    m = np.random.random(len(a)) < indpb
-    a[m], b[m] = b[m].copy(), a[m].copy()
-    return a, b
+def torneo(pob, apt, rng):
+    """Selección por torneo: se escogen 2 individuos al azar y gana el de mayor aptitud."""
+    i, j = rng.integers(len(pob), size=2)
+    return pob[i] if apt[i] >= apt[j] else pob[j]
 
 
-def mutacion(ind, n_flips):
-    idx = np.random.randint(0, len(ind), n_flips)
-    ind[idx] = ~ind[idx]
-    return (ind,)
+def cruce_un_punto(p1, p2, rng):
+    """Con probabilidad P_CRUCE se elige un punto de corte y se intercambian las colas."""
+    if rng.random() < P_CRUCE:
+        c = rng.integers(1, len(p1))
+        return np.concatenate([p1[:c], p2[c:]]), np.concatenate([p2[:c], p1[c:]])
+    return p1.copy(), p2.copy()
+
+
+def mutar(ind, rng):
+    """Volteo de bit: cada bit cambia (0 <-> 1) con probabilidad P_MUTACION."""
+    voltear = rng.random(len(ind)) < P_MUTACION
+    ind[voltear] = ~ind[voltear]
+    return ind
 
 
 def ejecutar_pliegue(args):
     k, tr, te, textos, y, grupos = args
-    random.seed(SEMILLA + k); np.random.seed(SEMILLA + k)
     vect = TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)
     X_tr = vect.fit_transform(textos[tr]); X_te = vect.transform(textos[te])
     y_tr, y_te, g_tr = y[tr], y[te], grupos[tr]
@@ -78,20 +86,28 @@ def ejecutar_pliegue(args):
         f1 = f1_score(y_tr[v], m.predict(X_tr[v][:, cols]), average="macro")
         return (f1 - LAMBDA * len(cols) / V,)
 
-    tb = base.Toolbox()
-    tb.register("individual", lambda: creator.Individuo(np.random.random(len(cand)) < P_INICIAL))
-    tb.register("population", tools.initRepeat, list, tb.individual)
-    tb.register("evaluate", aptitud)
-    tb.register("mate", cruce_uniforme)
-    tb.register("mutate", mutacion, n_flips=10)
-    tb.register("select", tools.selTournament, tournsize=3)
-
-    pob = tb.population(n=POBLACION)
-    hof = tools.HallOfFame(1, similar=np.array_equal)
-    stats = tools.Statistics(lambda ind: ind.fitness.values[0])
-    stats.register("max", np.max); stats.register("media", np.mean)
-    pob, log = algorithms.eaSimple(pob, tb, cxpb=P_CRUCE, mutpb=P_MUTACION, ngen=GENERACIONES,
-                                   stats=stats, halloffame=hof, verbose=False)
+    rng = np.random.default_rng(SEMILLA + k)
+    pob = [rng.random(len(cand)) < P_INICIAL for _ in range(POBLACION)]       # población inicial
+    apt = np.array([aptitud(ind)[0] for ind in pob])
+    log, mejor_apt, sin_mejora = [], -np.inf, 0
+    for gen in range(GENERACIONES + 1):
+        log.append({"gen": gen, "max": apt.max(), "media": apt.mean()})
+        if apt.max() > mejor_apt + 1e-4:
+            mejor_apt, sin_mejora = apt.max(), 0
+        else:
+            sin_mejora += 1
+        if gen == GENERACIONES or sin_mejora >= ESTANCAMIENTO:               # condiciones de parada
+            break
+        orden = np.argsort(-apt)
+        nueva = [pob[i].copy() for i in orden[:ELITE]]                         # elitismo
+        nueva_apt = list(apt[orden[:ELITE]])
+        while len(nueva) < POBLACION:
+            h1, h2 = cruce_un_punto(torneo(pob, apt, rng), torneo(pob, apt, rng), rng)
+            for h in (mutar(h1, rng), mutar(h2, rng)):
+                if len(nueva) < POBLACION:
+                    nueva.append(h); nueva_apt.append(aptitud(h)[0])
+        pob, apt = nueva, np.array(nueva_apt)
+    hof = [pob[int(np.argmax(apt))]]
     mejor = cand[np.flatnonzero(hof[0])]; n = len(mejor)
 
     def f1_test(cols):
@@ -101,6 +117,7 @@ def ejecutar_pliegue(args):
     chi = SelectKBest(chi2, k=n).fit(X_tr, y_tr).get_support(indices=True)
     fila = {"pliegue": k + 1, "vocabulario": V, "terminos_ga": n, "fraccion": n / V,
             "f1_completo": f1_test(np.arange(V)), "f1_ga": f1_test(mejor), "f1_chi2": f1_test(chi)}
+    fila["generaciones"] = len(log) - 1
     evolucion = pd.DataFrame(log).assign(pliegue=k + 1)
     terminos = vect.get_feature_names_out()[mejor]
     print(fila, flush=True)

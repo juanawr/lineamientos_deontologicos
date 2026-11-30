@@ -1,0 +1,5 @@
+modelo,f1_media,f1_std,k_pca,segundos
+SVM lineal (2.000 términos),0.501,0.039,559.8,0.082
+SVM lineal (PCA 80 %),0.483,0.035,559.8,0.745
+Reg. logística Newton (PCA 80 %),0.45,0.05,559.8,6.663
+MLP ReLU a mano (PCA 80 %),0.484,0.042,559.8,2.568

@@ -1,0 +1,21 @@
+pliegue,modelo,k_pca,f1_macro,segundos,iter_newton,epocas
+1,SVM lineal (2.000 términos),555,0.511,0.122,,
+1,SVM lineal (PCA 80 %),555,0.503,0.664,,
+1,Reg. logística Newton (PCA 80 %),555,0.456,26.813,12.667,
+1,MLP ReLU a mano (PCA 80 %),555,0.523,2.589,,53.0
+2,SVM lineal (2.000 términos),563,0.489,0.062,,
+2,SVM lineal (PCA 80 %),563,0.467,0.719,,
+2,Reg. logística Newton (PCA 80 %),563,0.427,1.604,12.556,
+2,MLP ReLU a mano (PCA 80 %),563,0.461,3.062,,62.0
+3,SVM lineal (2.000 términos),560,0.452,0.069,,
+3,SVM lineal (PCA 80 %),560,0.438,0.724,,
+3,Reg. logística Newton (PCA 80 %),560,0.392,1.698,12.556,
+3,MLP ReLU a mano (PCA 80 %),560,0.428,2.606,,55.0
+4,SVM lineal (2.000 términos),560,0.494,0.086,,
+4,SVM lineal (PCA 80 %),560,0.478,0.884,,
+4,Reg. logística Newton (PCA 80 %),560,0.45,1.562,12.667,
+4,MLP ReLU a mano (PCA 80 %),560,0.483,2.137,,54.0
+5,SVM lineal (2.000 términos),561,0.559,0.069,,
+5,SVM lineal (PCA 80 %),561,0.529,0.735,,
+5,Reg. logística Newton (PCA 80 %),561,0.527,1.638,12.667,
+5,MLP ReLU a mano (PCA 80 %),561,0.527,2.445,,58.0

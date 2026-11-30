@@ -39,13 +39,13 @@ reconocer a qué profesión pertenece un párrafo de un código y, sobre todo, \
 hacerlo. A partir del Anexo~III de los Lineamientos del Ministerio de Salud de Colombia (2022) se
 construye un corpus de 3.799 párrafos de 26 documentos y 15 profesiones. Se comparan modelos
 lineales (Naive Bayes, regresión logística, SVM), perceptrones multicapa, selección de términos
-con un algoritmo genético y agrupamiento no supervisado, con validación cruzada agrupada por
+con un algoritmo genético y agrupamiento no supervisado, programando a mano los métodos de la asignatura (PCA, mapas de Kohonen, red ReLU--softmax con retropropagación, regresión logística por Newton-Raphson y algoritmo genético), con validación cruzada agrupada por
 artículo y ajuste de hiperparámetros anidado. Con el texto original la SVM lineal alcanza un
 F1-macro de 0,75 en 9 profesiones, pero al ocultar el nombre de la profesión baja a 0,56 (tras
 el ajuste), y cuando el documento de prueba no se ha visto en el entrenamiento cae a 0,05, por
 debajo del azar (0,11). Los modelos no lineales no mejoran a la SVM (0,46 frente a 0,56) y el
-algoritmo genético reduce el vocabulario al 7\,\% con una pérdida de 2,4 puntos, aunque
-chi-cuadrado lo supera con el mismo número de términos. El agrupamiento recupera antes el
+algoritmo genético reduce el vocabulario al 7\,\% con una pérdida de 3,7 puntos, aunque
+chi-cuadrado lo supera con el mismo número de términos. El PCA, el mapa de Kohonen y $k$-medias recuperan antes el
 documento que la profesión. La conclusión principal es metodológica: en este corpus el
 rendimiento aparente procede del nombre de la profesión y del estilo de cada documento, y solo
 una validación que separa documentos lo pone de manifiesto.
@@ -84,7 +84,7 @@ Las contribuciones son: (i) un corpus limpio y trazable de párrafos extraído d
 el código de extracción; (ii) un diseño experimental que separa tres fuentes de acierto (nombre
 de la profesión, documento y contenido) mediante enmascarado, validación agrupada y validación
 por documento; (iii) una comparación de modelos lineales, redes neuronales, selección evolutiva
-de características y agrupamiento bajo ese mismo diseño; y (iv) un análisis crítico de por qué el
+de características, PCA, mapas de Kohonen y agrupamiento bajo ese mismo diseño, con los métodos de la asignatura implementados a mano; y (iv) un análisis crítico de por qué el
 rendimiento aparente no se traslada a documentos nuevos.
 
 \section{Descripción del problema y de los datos}
@@ -155,12 +155,36 @@ Sección~\ref{sec:diseno}.
 
 \section{Metodología}
 
-\subsection{Representación del texto}
-Cada párrafo se representa con TF-IDF~\cite{salton1988} con frecuencia de término sublineal
-($1+\log \mathrm{tf}$), normalización $\ell_2$ y términos que aparecen en al menos dos
-párrafos. Se consideran unigramas, unigramas y bigramas de palabras, y n-gramas de caracteres de
-longitud 2 a 5 dentro de los límites de palabra, que son más robustos a variantes morfológicas
-(``odontólogo'', ``odontológica'') y a diferencias de traducción.
+\paragraph{Relación con la teoría de la asignatura.} El problema es de aprendizaje
+\emph{supervisado} (clasificación: la etiqueta es la profesión), por lotes y basado en modelos,
+completado con aprendizaje \emph{no supervisado} (reducción de dimensionalidad y agrupamiento).
+Siempre que ha sido posible se han usado los métodos vistos en clase y \emph{programados a mano}
+con su notación (módulo \texttt{teoria.py} del repositorio): el análisis de componentes
+principales (PCA), los mapas auto-organizados de Kohonen (SOM), el perceptrón multicapa con
+activación ReLU y salida softmax entrenado con retropropagación, la regresión logística ajustada
+por máxima verosimilitud con Newton-Raphson y el algoritmo genético con torneo, cruce de un punto,
+volteo de bit y elitismo. Los métodos que no forman parte de los apuntes (TF-IDF, SVM lineal,
+chi-cuadrado, $k$-medias, Ward y la validación anidada) se usan porque el problema los requiere y
+se justifican en cada apartado.
+
+\subsection{Representación del texto: TF-IDF}
+Todos los métodos de clase reciben un vector numérico $\mathbf{x}\in\mathbb{R}^n$, pero un
+párrafo es una cadena de texto: hace falta un paso previo de extracción de características que
+no aparece en los apuntes. Se usa TF-IDF~\cite{salton1988}, la representación clásica de
+recuperación de información: cada componente $x_t$ corresponde a un término $t$ (palabra o
+pareja de palabras) y vale
+\begin{equation}
+  x_t = \bigl(1+\log \mathrm{tf}_t\bigr)\cdot \log\frac{1+N}{1+\mathrm{df}_t},
+\end{equation}
+donde $\mathrm{tf}_t$ es el número de veces que $t$ aparece en el párrafo, $N$ el número de
+párrafos y $\mathrm{df}_t$ el número de párrafos que contienen $t$. El primer factor premia los
+términos frecuentes en el párrafo (con crecimiento sublineal para que una palabra repetida no
+domine) y el segundo penaliza los que aparecen en todas partes (``de'', ``la'', ``profesional''),
+que no distinguen clases. Después se normaliza $\lVert\mathbf{x}\rVert_2=1$ para que la longitud del
+párrafo no influya. Se descartan términos que aparecen en un solo párrafo. Se consideran
+unigramas, unigramas y bigramas de palabras, y n-gramas de caracteres de longitud 2 a 5, más
+robustos a variantes morfológicas (``odontólogo'', ``odontológica''). El resultado son vectores
+de unas 14.000 dimensiones y muy dispersos (la mayoría de componentes valen 0).
 
 \paragraph{Enmascarado.} Para medir lo que el modelo aprende además del nombre de la profesión, la
 función \texttt{enmascarar} sustituye por el token \texttt{PROFESION} 25 raíces que delatan la
@@ -170,45 +194,136 @@ la Sección~\ref{sec:interpretabilidad} se definió un \emph{enmascarado reforza
 además las siglas de las asociaciones que firman cada código (AOTA, APA, ASHA\ldots), variantes
 como ``optométrica'' y los números (de leyes y artículos).
 
-\subsection{Modelos}
-\paragraph{Lineales.} Complement Naive Bayes~\cite{rennie2003}, regresión logística multinomial
-con regularización $\ell_2$ y SVM lineal~\cite{cortes1995} uno-contra-resto, que minimiza
+\subsection{Reducción de dimensionalidad con PCA}\label{sec:pca}
+Con 14.000 variables muy correlacionadas (``secreto'' y ``secreto profesional'', por ejemplo),
+el PCA de clase es la herramienta natural para comprimir los datos antes de un algoritmo
+supervisado o de un SOM. Se aplica exactamente el algoritmo de los apuntes sobre la matriz
+$X\in\mathbb{R}^{n\times d}$ de TF-IDF con los $d=2.000$ términos más frecuentes (con las 14.000
+columnas la matriz de covarianza ocuparía 1,5~GB):
+(1) centrar, $X' = X-\bar X$; (2) matriz de covarianza $\Sigma = \frac{1}{n-1}X'^\top X'$;
+(3) valores y vectores propios, $\Sigma\mathbf{v}=\lambda\mathbf{v}$ (al ser $\Sigma$ simétrica,
+son reales y ortogonales); (4) ordenarlos por $\lambda$ descendente, con varianza explicada
+$\lambda_i/\sum_j\lambda_j$; y (5) proyectar, $T = X'W_k$, con $W_k$ la matriz de los $k$ primeros
+vectores propios. Siguiendo el criterio de clase se elige el menor $k$ que explica el 80\,\% de la
+varianza. En los experimentos supervisados el PCA se ajusta \emph{solo con el entrenamiento} de
+cada pliegue, para que la media y los vectores propios no contengan información del conjunto de
+prueba.
+
+\subsection{Modelos supervisados}
+\paragraph{Regresión logística (teoría de clase).} Para una clase $c$, el modelo es
+$P(y=1\mid\mathbf{x}) = \sigma(\mathbf{x}^\top\boldsymbol\beta)$ con
+$\sigma(z)=1/(1+e^{-z})$, y $\boldsymbol\beta$ se estima por máxima verosimilitud maximizando
+la log-verosimilitud
+$\ell(\boldsymbol\beta)=\sum_i [y_i\log\sigma(\mathbf{x}_i^\top\boldsymbol\beta)+(1-y_i)\log(1-\sigma(\mathbf{x}_i^\top\boldsymbol\beta))]$,
+cóncava y sin solución cerrada. Como en clase, se resuelve con Newton-Raphson, equivalente a
+mínimos cuadrados ponderados iterativos (IRLS):
+\begin{equation}
+  \boldsymbol\beta_{t+1} = \boldsymbol\beta_t + (X^\top W_t X)^{-1} X^\top(\mathbf{y}-\mathbf{p}_t),
+  \qquad W_t=\mathrm{diag}\bigl(p_{t,i}(1-p_{t,i})\bigr),
+\end{equation}
+hasta que $\lVert\boldsymbol\beta_{t+1}-\boldsymbol\beta_t\rVert<\epsilon$. Hay dos adaptaciones al
+problema, que no aparecen en los apuntes: (i) con 9 profesiones se ajusta un modelo binario por
+clase (\emph{uno contra resto}) y se predice la clase de mayor probabilidad; (ii) se suma
+$10^{-3}I$ a $X^\top W X$, porque cuando una clase es separable el estimador de máxima
+verosimilitud no existe ($\lVert\boldsymbol\beta\rVert\to\infty$) y la matriz se vuelve casi
+singular. Newton exige invertir una matriz $(p+1)\times(p+1)$: es viable sobre las $k\approx 560$
+componentes del PCA, pero no sobre las 14.000 columnas del TF-IDF. Por eso, sobre el TF-IDF
+completo se usa la regresión logística multinomial de scikit-learn con regularización $\ell_2$
+($C=10$), que maximiza la misma verosimilitud con L-BFGS, un método cuasi-Newton que aproxima la
+Hessiana con los últimos gradientes en lugar de calcularla.
+
+\paragraph{SVM lineal (fuera de los apuntes).} La máquina de vectores soporte lineal~\cite{cortes1995}
+usa el mismo modelo lineal $\mathbf{w}_c^\top\mathbf{x}+b_c$ que la regresión logística, pero
+en lugar de la verosimilitud minimiza una pérdida de \emph{margen}:
 \begin{equation}
   \min_{\mathbf{w}_c,\,b_c}\ \frac{1}{2}\lVert \mathbf{w}_c\rVert^2 + C\sum_{i} \alpha_{y_i}\,
   \max\bigl(0,\,1 - t_{ic}(\mathbf{w}_c^\top \mathbf{x}_i + b_c)\bigr)^2,
 \end{equation}
 con $t_{ic}=\pm 1$ según si el párrafo $i$ es de la clase $c$ y pesos $\alpha_{y}$ inversamente
-proporcionales a la frecuencia de cada clase. Los modelos lineales sobre TF-IDF son la
-referencia habitual en clasificación de textos con muchas características dispersas y pocos
-ejemplos~\cite{joachims1998,sebastiani2002,wang2012}.
+proporcionales a la frecuencia de cada clase. Los párrafos bien clasificados con margen ($t\,f(\mathbf{x})\ge 1$)
+no aportan pérdida, de modo que la solución depende solo de los ejemplos cercanos a la frontera.
+El término $\frac12\lVert\mathbf{w}\rVert^2$ es una regularización como la vista en clase: $C$
+es el hiperparámetro que equilibra el ajuste a los datos (subajuste si es pequeño, sobreajuste si
+es grande). Se incluye porque es la referencia habitual en clasificación de textos con muchas
+variables dispersas y pocos ejemplos~\cite{joachims1998,sebastiani2002,wang2012}: con $d\gg n$ los
+datos son casi linealmente separables y maximizar el margen generaliza bien. Como referencia
+adicional se usa Complement Naive Bayes~\cite{rennie2003}.
 
-\paragraph{Redes neuronales.} Perceptrones multicapa~\cite{rumelhart1986} sobre el mismo TF-IDF de
-palabras, con una capa oculta de 256 neuronas o dos de 512 y 128, activación ReLU, salida
-softmax, regularización $\ell_2$ ($\alpha = 10^{-3}$), optimizador Adam~\cite{kingma2015} y
-parada temprana con un 10\,\% del entrenamiento como validación~\cite{chollet2021}.
+\paragraph{Perceptrón multicapa con ReLU (teoría de clase).} Se implementa a mano la red de los
+apuntes, con una capa oculta:
+\begin{equation}
+  \mathbf{z}^{(1)} = W^{(1)}\mathbf{x}+\mathbf{b}^{(1)},\quad
+  \mathbf{h}=\mathrm{ReLU}(\mathbf{z}^{(1)})=\max(0,\mathbf{z}^{(1)}),\quad
+  \mathbf{z}^{(2)} = W^{(2)}\mathbf{h}+\mathbf{b}^{(2)},\quad
+  \hat{\mathbf{y}}=\mathrm{softmax}(\mathbf{z}^{(2)}),
+\end{equation}
+con $n_0=k$ entradas (las componentes del PCA), $n_1=128$ neuronas ocultas y $n_2=9$ salidas
+(una por profesión, etiquetas \emph{one-hot}). La pérdida es la entropía cruzada
+$L=-\sum_k y_k\log\hat y_k$, promediada en mini-lotes de 32. La retropropagación sigue las
+fórmulas de clase: $\partial L/\partial\mathbf{z}^{(2)}=\hat{\mathbf{y}}-\mathbf{y}$,
+$\partial L/\partial W^{(2)}=(\hat{\mathbf{y}}-\mathbf{y})\mathbf{h}^\top$,
+$\partial L/\partial\mathbf{h}=W^{(2)\top}(\hat{\mathbf{y}}-\mathbf{y})$ y
+$\partial L/\partial\mathbf{z}^{(1)}=\partial L/\partial\mathbf{h}\odot\mathbf{1}[\mathbf{z}^{(1)}>0]$.
+Los pesos se inicializan con el método de He y se actualizan por descenso por gradiente,
+$\theta\leftarrow\theta-\eta\nabla_\theta L$ con $\eta=0{,}1$; se separa un 10\,\% del
+entrenamiento como validación y se detiene el entrenamiento cuando su pérdida no mejora en 10
+épocas (parada temprana), conservando los mejores pesos. Como variante \emph{fuera de los
+apuntes} se evalúan también los perceptrones de scikit-learn~\cite{rumelhart1986} directamente
+sobre el TF-IDF completo (una capa de 256 neuronas o dos de 512 y 128), con la misma arquitectura
+ReLU--softmax pero con el optimizador Adam~\cite{kingma2015}, que adapta la tasa de aprendizaje de
+cada peso, y regularización $\ell_2$ ($\alpha=10^{-3}$)~\cite{chollet2021}.
 
-\paragraph{Algoritmo genético para seleccionar términos.} Cada individuo es una máscara binaria
-$\mathbf{m}\in\{0,1\}^{K}$ sobre los $K = 3.000$ términos con mayor estadístico
-chi-cuadrado~\cite{yang1997} en el entrenamiento (un enfoque híbrido filtro--envoltura;
-véase~\cite{xue2016}). La aptitud es
+\paragraph{Algoritmo genético para seleccionar términos (teoría de clase).} Se sigue el
+algoritmo genético manual de los apuntes, con la selección de características como problema de
+optimización. El \emph{cromosoma} es una cadena binaria $\mathbf{m}\in\{0,1\}^{K}$: el bit $i$
+indica si se usa el término $i$ de los $K=3.000$ términos con mayor estadístico
+chi-cuadrado~\cite{yang1997} en el entrenamiento (un enfoque híbrido filtro--envoltura~\cite{xue2016};
+el chi-cuadrado, fuera de los apuntes, mide la dependencia entre la presencia de un término y la
+clase). Como en clase, una aptitud mayor es mejor:
 \begin{equation}
   f(\mathbf{m}) = \mathrm{F1}_{\text{macro}}^{\text{val}}\bigl(\text{SVM}(\mathbf{m})\bigr) -
   \lambda\,\frac{\lVert \mathbf{m}\rVert_1}{V},\qquad \lambda = 0{,}1,
 \end{equation}
 donde $V$ es el tamaño del vocabulario completo y el F1 se mide en una partición de validación
-agrupada tomada solo del conjunto de entrenamiento. Se usa el esquema generacional simple de
-DEAP~\cite{fortin2012,goldberg1989}: población de 80, 100 generaciones, selección por torneo
-de tamaño 3, cruce uniforme ($p_c = 0{,}7$), mutación de 10 bits ($p_m = 0{,}3$) y élite de un
-individuo. Una primera versión que buscaba directamente sobre todo el vocabulario (unos 14.000
-bits) apenas se alejaba de la población inicial aleatoria en 40 generaciones, y por eso se
-restringió el espacio de búsqueda.
+agrupada tomada solo del conjunto de entrenamiento; el segundo término premia usar pocos términos.
+El ciclo es el de clase~\cite{goldberg1989}: población inicial aleatoria de 80 individuos (cada
+bit vale 1 con probabilidad 0,3); \emph{selección por torneo} de 2 individuos; \emph{cruce de un
+punto} con probabilidad 0,7; \emph{mutación por volteo de bit} con probabilidad 0,001 por bit (con
+3.000 bits, el 1\,\% de los apuntes cambiaría 30 bits por hijo y destruiría las buenas máscaras;
+0,001 equivale a unos 3 bits); y \emph{elitismo} de los 2 mejores. Se detiene a las 100
+generaciones o tras 25 generaciones sin mejorar (estancamiento). Una primera versión que buscaba
+directamente sobre todo el vocabulario (unos 14.000 bits) apenas se alejaba de la población
+inicial, y por eso se restringió el espacio de búsqueda.
 
-\paragraph{Agrupamiento.} Los párrafos enmascarados se proyectan con TF-IDF y SVD truncada a 100
-dimensiones (análisis semántico latente~\cite{deerwester1990}) y se normalizan. Se aplican
-$k$-medias~\cite{lloyd1982} y el método jerárquico de Ward~\cite{ward1963}, y cada partición se
-compara con tres etiquetas externas (profesión, documento y origen) mediante la información
-mutua normalizada (NMI)~\cite{vinh2010} y el índice de Rand ajustado (ARI)~\cite{hubert1985}.
-La exploración temática de la Entrega~2 con NMF~\cite{lee1999} se usa como apoyo descriptivo.
+\subsection{Modelos no supervisados}
+\paragraph{Mapa auto-organizado de Kohonen (teoría de clase).} Se implementa a mano el SOM de los
+apuntes sobre las componentes del PCA (filas normalizadas). Cada neurona $j$ de una rejilla 2D
+tiene una posición $\mathbf{r}_j$ y un vector de pesos $\mathbf{w}_j$ de la misma dimensión que la
+entrada, inicializado con párrafos al azar. En cada iteración se toma un párrafo $\mathbf{x}$, se
+busca la neurona ganadora (BMU) $c=\arg\min_j\lVert\mathbf{x}-\mathbf{w}_j\rVert$
+(\emph{competición}) y se actualizan ella y sus vecinas (\emph{cooperación} y \emph{adaptación}):
+\begin{equation}
+  \mathbf{w}_j(t+1)=\mathbf{w}_j(t)+\alpha(t)\,h_{cj}(t)\,[\mathbf{x}(t)-\mathbf{w}_j(t)],\qquad
+  h_{cj}(t)=\exp\Bigl(-\frac{\lVert\mathbf{r}_c-\mathbf{r}_j\rVert^2}{2\sigma^2(t)}\Bigr),
+\end{equation}
+con $\alpha(t)=\alpha_0e^{-t/\tau_\alpha}$, $\alpha_0=0{,}5$, y $\sigma(t)=\sigma_0e^{-t/\tau_\sigma}$
+desde la mitad del lado de la rejilla hasta 0,5 (al final solo se mueve la BMU), durante
+$T_{\max}=30.000$ iteraciones. Se usan una rejilla de $3\times3$, con 9 neuronas, comparable con
+$k$-medias con $k=9$, y una de $8\times8$ para visualizar el mapa (U-matriz y neurona de cada
+párrafo). La calidad se mide con el error de cuantización $\frac1N\sum_i\lVert\mathbf{x}_i-\mathbf{w}_{c(i)}\rVert$
+y el error topográfico (proporción de párrafos cuyas dos mejores neuronas no son vecinas).
+
+\paragraph{$k$-medias y Ward (fuera de los apuntes).} Como referencia de agrupamiento se usan
+$k$-medias~\cite{lloyd1982}, que minimiza la suma de distancias al cuadrado de cada párrafo al
+centro de su grupo, y el método jerárquico de Ward~\cite{ward1963}, que une en cada paso los dos
+grupos que menos aumentan esa suma. Se aplican sobre el TF-IDF reducido a 100 dimensiones con SVD
+truncada (análisis semántico latente~\cite{deerwester1990}), que es un PCA \emph{sin centrar}:
+calcula los mismos ejes de máxima variación pero sin restar la media, lo que permite trabajar con
+la matriz dispersa de 14.000 columnas sin convertirla en densa. Cada partición, incluida la del
+SOM, se compara con tres etiquetas externas (profesión, documento y origen) mediante la
+información mutua normalizada (NMI)~\cite{vinh2010} y el índice de Rand ajustado
+(ARI)~\cite{hubert1985}, que valen 0 para una partición al azar y 1 si coinciden. La exploración
+temática de la Entrega~2 con NMF~\cite{lee1999} se usa como apoyo descriptivo.
 
 \subsection{Diseño experimental}\label{sec:diseno}
 \paragraph{Escenarios.} Se definen cinco escenarios de clasificación, cada uno con texto original
@@ -242,8 +357,8 @@ a cada profesión con independencia de su tamaño. Como referencias se usan el c
 clase mayoritaria y el azar con 9 clases equilibradas ($\approx 0{,}11$). Se reportan media y
 desviación típica entre pliegues.
 
-\paragraph{Implementación.} Python 3 con scikit-learn~\cite{pedregosa2011}, DEAP, pandas y
-matplotlib. Cada experimento es un script independiente y reproducible
+\paragraph{Implementación.} Python 3 con NumPy para los algoritmos de clase programados a mano (PCA, SOM, perceptrón ReLU, regresión logística por Newton-Raphson y algoritmo genético, en \texttt{teoria.py} y \texttt{genetico.py}), y scikit-learn~\cite{pedregosa2011}, pandas y
+matplotlib para TF-IDF, SVM, $k$-medias, validación y figuras. Cada experimento es un script independiente y reproducible
 (Apéndice~\ref{app:repro}).
 
 \section{Experimentos y resultados}
@@ -315,39 +430,89 @@ E3m & $0{,}515 \pm 0{,}035$ & $\mathbf{0{,}558 \pm 0{,}034}$ & palabras+caracter
 \end{table}
 
 \subsection{Redes neuronales frente a modelos lineales}
-En E3m, con los mismos cinco pliegues, los perceptrones multicapa quedan por debajo de todos los
-modelos lineales (Figura~\ref{fig:modelos}): $0{,}441 \pm 0{,}029$ con una capa y
-$0{,}458 \pm 0{,}040$ con dos, frente a $0{,}561 \pm 0{,}030$ de la SVM ajustada (modelo final
-con $C=1$ fijo; con la búsqueda anidada completa, 0,558), y con un coste
-de entrenamiento entre 5 y 20 veces mayor. La SVM ajustada gana a la mejor red en los cinco
-pliegues. El resultado confirma H3 en su forma más fuerte: no solo no mejoran, sino que
-empeoran. Es coherente con el tamaño del problema: unos 2.600 párrafos de entrenamiento frente
-a unos 14.000 términos, un régimen en el que los modelos lineales con margen son difíciles de
-superar~\cite{joachims1998,wang2012} y una red con más de 3,5 millones de parámetros se
-sobreajusta pese a la regularización y la parada temprana.
+En E3m, con los mismos cinco pliegues, los perceptrones multicapa de scikit-learn sobre el TF-IDF
+completo quedan por debajo de todos los modelos lineales (Figura~\ref{fig:modelos}):
+$0{,}441 \pm 0{,}029$ con una capa y $0{,}458 \pm 0{,}040$ con dos, frente a
+$0{,}561 \pm 0{,}030$ de la SVM ajustada (modelo final con $C=1$ fijo; con la búsqueda anidada
+completa, 0,558), y con un coste de entrenamiento entre 5 y 20 veces mayor. La SVM ajustada gana
+a la mejor red en los cinco pliegues. Es coherente con el tamaño del problema: unos 2.600
+párrafos de entrenamiento frente a unos 14.000 términos, un régimen en el que los modelos lineales
+con margen son difíciles de superar~\cite{joachims1998,wang2012} y una red con más de 3,5
+millones de parámetros se sobreajusta pese a la regularización y la parada temprana.
+
+\subsection{Modelos de clase sobre componentes principales}
+La Tabla~\ref{tab:clase} recoge los modelos programados a mano con la teoría de clase, todos
+sobre la misma representación para que la comparación sea justa: TF-IDF de los 2.000 términos
+más frecuentes reducido con PCA a las componentes que explican el 80\,\% de la varianza
+(entre 555 y 563 según el pliegue). La regresión logística por Newton-Raphson converge en unas
+13 iteraciones en cada clase, como se espera de la convergencia cuadrática del método, y
+obtiene $0{,}450 \pm 0{,}050$. El perceptrón ReLU--softmax entrenado con retropropagación a mano
+para por parada temprana tras unas 56 épocas y obtiene $0{,}484 \pm 0{,}042$, prácticamente lo
+mismo que la SVM sobre las mismas componentes ($0{,}483$) y por encima de los perceptrones con
+Adam sobre el TF-IDF completo. Que la red iguale a la SVM al trabajar sobre 560 variables en lugar
+de 14.000 apoya la explicación anterior: con menos entradas tiene unas 73.000 parámetros en lugar
+de 3,5 millones y se sobreajusta menos. Aun así, ningún modelo de clase supera a la SVM sobre el
+TF-IDF completo, lo que confirma H3.
+
+El PCA tiene un coste: la SVM pierde 1,8 puntos al pasar de los 2.000 términos a sus componentes
+principales (0,501 frente a 0,483), y 7,8 puntos respecto al vocabulario completo con n-gramas de
+caracteres (0,561). La razón está en la estructura de los datos (Sección~\ref{sec:nosup}): en el
+texto la varianza está muy repartida (la primera componente explica solo el 1,1\,\%) y las
+direcciones de máxima varianza no son necesariamente las que separan profesiones, porque el PCA
+no usa las etiquetas.
+
+\begin{table}[ht]
+\centering
+\caption{Modelos de la teoría de clase programados a mano (E3m, mismos 5 pliegues agrupados,
+F1-macro media $\pm$ desviación típica). PCA ajustado solo con el entrenamiento de cada pliegue.}
+\label{tab:clase}
+\small
+\begin{tabular}{llc}
+\toprule
+Modelo & Entrada & F1-macro \\
+\midrule
+SVM lineal (referencia) & TF-IDF, 2.000 términos & $0{,}501 \pm 0{,}039$ \\
+SVM lineal (referencia) & PCA 80\,\% ($k\approx560$) & $0{,}483 \pm 0{,}035$ \\
+Regresión logística, Newton-Raphson (IRLS) & PCA 80\,\% & $0{,}450 \pm 0{,}050$ \\
+MLP ReLU--softmax, retropropagación a mano & PCA 80\,\% & $0{,}484 \pm 0{,}042$ \\
+\midrule
+SVM lineal ajustada (modelo final) & TF-IDF palabras + caracteres & $\mathbf{0{,}561 \pm 0{,}030}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.75\textwidth]{figuras/fig5_comparativa_modelos.png}
+\includegraphics[width=0.8\textwidth]{figuras/fig5_comparativa_modelos.png}
 \caption{F1-macro en E3m (texto enmascarado) de todos los modelos con los mismos 5 pliegues
-agrupados. Barras de error: desviación típica entre pliegues. Línea discontinua: azar (1/9).}
+agrupados. Verde: modelos de clase programados a mano sobre PCA. Barras de error: desviación
+típica entre pliegues. Línea discontinua: azar (1/9).}
 \label{fig:modelos}
 \end{figure}
 
 \subsection{Selección de términos con algoritmo genético}
-El algoritmo genético converge a máscaras con un $7{,}2 \pm 0{,}2$\,\% del vocabulario
-(unos 1.000 términos de 14.000). En el pliegue de prueba, la SVM con esos términos obtiene
-$0{,}491 \pm 0{,}044$, frente a $0{,}515 \pm 0{,}035$ con el vocabulario completo: una pérdida de
-2,4 puntos con menos de la décima parte de los términos, de modo que H4 se cumple. Sin embargo,
-chi-cuadrado con el mismo número de términos obtiene $0{,}535 \pm 0{,}044$, mejor que el
-genético en los cinco pliegues e incluso mejor que el vocabulario completo.
+El algoritmo genético con los operadores de clase converge a máscaras con un
+$7{,}3 \pm 0{,}2$\,\% del vocabulario (unos 1.000 términos de 14.000). En el pliegue de prueba,
+la SVM con esos términos obtiene $0{,}478 \pm 0{,}038$, frente a $0{,}515 \pm 0{,}035$ con el
+vocabulario completo: una pérdida de 3,7 puntos con menos de la décima parte de los términos, de
+modo que H4 se cumple. Sin embargo, chi-cuadrado con el mismo número de términos obtiene
+$0{,}536 \pm 0{,}044$, mejor que el genético en los cinco pliegues e incluso mejor que el
+vocabulario completo.
 
 La Figura~\ref{fig:ga} explica por qué. La aptitud del mejor individuo sube de forma continua
-hasta 0,66--0,72 en la validación interna, pero el F1 en prueba se queda en 0,49: el algoritmo
-sobreajusta la partición de validación que usa como función objetivo, un fenómeno descrito por
-Ng~\cite{ng1997}. Con 3.000 bits y una sola partición de validación de unos 650 párrafos, hay
-muchas máscaras que aciertan por casualidad en esa partición concreta. La selección por
-chi-cuadrado, que no optimiza directamente sobre la validación, generaliza mejor.
+desde 0,46--0,50 en la población inicial hasta 0,61--0,65 en la validación interna (el criterio
+de estancamiento no llegó a activarse: en los cinco pliegues se alcanzaron las 100 generaciones),
+pero el F1 en prueba se queda en 0,48: el algoritmo sobreajusta la partición de validación que usa
+como función de aptitud, un fenómeno descrito por Ng~\cite{ng1997} y que es el mismo sobreajuste
+visto en clase al ``medir el error de generalización muchas veces en el mismo conjunto''. Con
+3.000 bits y una sola partición de validación de unos 650 párrafos, hay muchas máscaras que
+aciertan por casualidad en esa partición concreta. La selección por chi-cuadrado, que no optimiza
+directamente sobre la validación, generaliza mejor. La aptitud media de la población queda muy
+cerca de la del mejor individuo, señal de que el elitismo y el torneo han reducido mucho la
+diversidad hacia el final. Una versión anterior con operadores distintos (torneo de 3, cruce
+uniforme y 10 bits mutados por hijo, mediante la librería DEAP) llegaba a la misma conclusión
+(0,491 frente a 0,535 de chi-cuadrado), de modo que el resultado no depende de los operadores
+concretos.
 
 \begin{figure}[ht]
 \centering
@@ -403,16 +568,45 @@ E5: 13 clases, validación agrupada por artículo & 0,798 & 0,630 \\
 \label{fig:lodo}
 \end{figure}
 
-\subsection{Agrupamiento no supervisado}
+\subsection{Agrupamiento no supervisado: PCA, SOM y $k$-medias}\label{sec:nosup}
 Los grupos naturales del texto enmascarado son débiles: la silueta~\cite{rousseeuw1987} de $k$-medias no supera 0,07
 para ningún $k$ entre 2 y 20. Aun así, para cualquier $k \geq 3$ los grupos comparten más
 información con el \emph{documento} que con la profesión, y más con la profesión que con el
 origen (Figura~\ref{fig:clustering}). Con $k=9$, $k$-medias obtiene NMI = 0,22 con el documento,
-0,15 con la profesión y 0,11 con el origen (ARI 0,09, 0,06 y 0,05); Ward da el mismo orden. Hay
+0,15 con la profesión y 0,11 con el origen (ARI 0,09, 0,06 y 0,05); Ward da el mismo orden, y también el SOM (véase más abajo). Hay
 que matizar que la NMI tiende a crecer con el número de categorías de la referencia~\cite{vinh2010},
 y el documento tiene 20 frente a 9, pero el ARI, corregido por azar, mantiene el mismo orden. H5
 se cumple en su versión ``documento antes que profesión'', no en la de ``ámbito'' (ley
 colombiana frente a código internacional), que es la etiqueta peor recuperada.
+
+\paragraph{PCA.} El PCA de clase sobre los 2.000 términos más frecuentes muestra por qué los
+grupos son débiles (Figura~\ref{fig:pcasom}a): la primera componente explica solo el 1,1\,\% de la
+varianza, la segunda el 0,9\,\% y las diez primeras el 7,2\,\%; hacen falta 596 componentes para
+el 80\,\% y 1.104 para el 95\,\%. A diferencia del ejemplo de clase, en el que dos variables
+perfectamente correlacionadas se reducían a una sin pérdida, en el texto cada término aporta un
+poco de variación propia y no existen unas pocas direcciones dominantes. En el plano PC1--PC2
+(Figura~\ref{fig:pcasom}b) las profesiones se superponen casi por completo, salvo dos grupos que el PCA separa sin conocer las etiquetas, y ambos son de \emph{documento}, no de profesión: de los 192 párrafos con PC1 $<-0{,}2$, 166 pertenecen a un único código (el Código Español de Ética y Deontología Dental), y la mayoría del resto son notas editoriales de las leyes colombianas sobre sentencias (``Declarado exequible\ldots''). La dirección de máxima varianza del corpus es, literalmente, la huella de un documento.
+
+\paragraph{Mapa de Kohonen.} El SOM sobre esas 596 componentes confirma el orden de H5. Con la
+rejilla de $3\times3$ (9 neuronas) la neurona ganadora comparte más información con el documento
+(NMI 0,098) que con la profesión (0,058) o el origen (0,056); con la de $8\times8$, el orden es el
+mismo y más claro: documento 0,238, profesión 0,153 y origen 0,084 (ARI 0,065, 0,035 y 0,011), muy
+parecido a $k$-medias. La calidad del mapa es baja, como cabía esperar de la estructura anterior:
+el error de cuantización es 0,95 (los párrafos tienen norma 1, así que las neuronas están lejos de
+los párrafos que representan) y el error topográfico, 0,64, indica que en la mayoría de los
+párrafos las dos mejores neuronas no son vecinas, es decir, que no existe una superficie 2D que
+ordene bien los datos. En la U-matriz (Figura~\ref{fig:pcasom}c) sí aparecen zonas dominadas por
+una profesión, que corresponden a documentos con un estilo muy marcado.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figuras/fig10_pca_som.png}
+\caption{(a) Varianza explicada acumulada del PCA (2.000 términos, texto enmascarado). (b)
+Párrafos proyectados en las dos primeras componentes. (c) SOM de $8\times8$: en gris la U-matriz
+(oscuro = neuronas vecinas lejanas); cada círculo es una neurona, con tamaño proporcional al
+número de párrafos que gana y color de la profesión mayoritaria (más opaco cuanto más pura).}
+\label{fig:pcasom}
+\end{figure}
 
 \begin{figure}[ht]
 \centering
@@ -480,7 +674,7 @@ deontológicos depende casi por completo de cómo se valide. Con texto original 
 agrupada por artículo un modelo lineal sencillo parece funcionar bien (F1-macro 0,75); al
 ocultar el nombre de la profesión baja a 0,56 incluso tras ajustar el modelo; y al exigir que reconozca
 la profesión en un documento que no ha visto, cae por debajo del azar. Lo que el modelo aprende
-es, sobre todo, el nombre de la profesión y la huella de cada documento. Los modelos más
+es, sobre todo, el nombre de la profesión y la huella de cada documento. Los métodos de la asignatura la refuerzan desde otro ángulo: el PCA encuentra como dirección principal la huella de un documento, el mapa de Kohonen agrupa antes por documento que por profesión, y ni la red ReLU ni la regresión logística por Newton sobre componentes principales superan a la SVM. Los modelos más
 complejos (redes neuronales) o la selección evolutiva de términos no cambian esta conclusión,
 porque no actúan sobre su causa, que está en los datos: hay un único documento por profesión
 en casi todos los casos.
@@ -495,9 +689,9 @@ en casi todos los casos.
 \midrule
 H1 & F1-macro 0,749 en E3 con texto original; 0,558 enmascarado; 0,318 por documento & Solo sin enmascarar \\
 H2 & 0,558 en E3m frente a 0,11 de azar, pero 0,048 en E4m & Solo en documentos vistos \\
-H3 & MLP 0,44--0,46 frente a SVM ajustada 0,56 en E3m & Se cumple \\
-H4 & 7,2\,\% del vocabulario, pérdida de 2,4 puntos; chi-cuadrado es mejor & Se cumple \\
-H5 & NMI documento 0,22 $>$ profesión 0,15 $>$ origen 0,11 ($k=9$) & Parcial \\
+H3 & MLP 0,44--0,48 (con Adam o a mano sobre PCA) frente a SVM ajustada 0,56 en E3m & Se cumple \\
+H4 & 7,3\,\% del vocabulario, pérdida de 3,7 puntos; chi-cuadrado es mejor & Se cumple \\
+H5 & NMI documento 0,22 $>$ profesión 0,15 $>$ origen 0,11 ($k$-medias, $k=9$); mismo orden con el SOM; PC1 aísla un documento & Parcial \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -539,7 +733,7 @@ ejecución.
 
 \paragraph{Partes en las que se ha usado.} (i) Exploración del Anexo~III y escritura del
 script de extracción y limpieza; (ii) escritura y depuración de los scripts de experimentos,
-ajuste, red neuronal, algoritmo genético, agrupamiento e interpretabilidad, y de las figuras;
+ajuste, red neuronal, algoritmo genético, agrupamiento e interpretabilidad, y de las figuras, incluida la implementación a mano de los algoritmos de clase a partir de los apuntes de la asignatura, que la autora aportó como referencia de notación y de método;
 (iii) propuesta y discusión del diseño experimental, en particular la validación agrupada, el
 enmascarado y la validación por documento; (iv) redacción de un primer borrador de este
 artículo y búsqueda de referencias bibliográficas. La elección del problema, las hipótesis
@@ -585,6 +779,8 @@ python src/red_neuronal.py       # Figura 3 (~4 min)
 python src/genetico.py           # Figura 4 (~3 min, 5 procesos)
 python src/generalizacion.py     # Tabla 4, Figura 5
 python src/no_supervisado.py     # Figura 6
+python src/modelos_clase.py      # modelos de clase sobre PCA
+python src/pca_som.py            # PCA y mapa de Kohonen
 python src/interpretabilidad.py  # Tabla 5, Figura 7, enmascarado reforzado
 python src/figuras_articulo.py   # Figuras 3 y 4
 \end{verbatim}
@@ -601,9 +797,13 @@ TF-IDF palabras & n-gramas 1--2, \texttt{min\_df}=2, tf sublineal, normalizació
 TF-IDF caracteres & \texttt{char\_wb}, n-gramas 2--5, \texttt{min\_df}=2, tf sublineal \\
 SVM lineal & $C=1$ (rejilla $\{0{,}1;0{,}3;1;3\}$), pérdida bisagra al cuadrado, pesos balanceados \\
 Regresión logística & $C=10$, $\ell_2$, pesos balanceados, \texttt{max\_iter}=2000 \\
-MLP & (256) o (512, 128), ReLU, Adam, $\alpha=10^{-3}$, parada temprana (10\,\%, paciencia 5) \\
-Algoritmo genético & $K=3.000$ candidatos chi-cuadrado, población 80, 100 generaciones, torneo 3,
-cruce uniforme $p_c=0{,}7$, mutación 10 bits $p_m=0{,}3$, $p_{\text{inicial}}=0{,}3$, $\lambda=0{,}1$ \\
+MLP a mano & PCA 80\,\% $\to$ 128 ReLU $\to$ 9 softmax, He, descenso por gradiente $\eta=0{,}1$, lotes de 32, parada temprana (10\,\%, paciencia 10) \\
+MLP scikit-learn & (256) o (512, 128), ReLU, Adam, $\alpha=10^{-3}$, parada temprana (10\,\%, paciencia 5) \\
+Reg. logística Newton & uno contra resto sobre PCA 80\,\%, $\beta_0=\mathbf{0}$, $\epsilon=10^{-6}$, $10^{-3}I$ añadido a $X^\top WX$ \\
+PCA & 2.000 términos más frecuentes, $k$ para el 80\,\% de varianza \\
+SOM & rejillas $3\times3$ y $8\times8$, $\alpha_0=0{,}5$, $\sigma_0$ = mitad del lado, $T_{\max}=30.000$ \\
+Algoritmo genético & $K=3.000$ candidatos chi-cuadrado, población 80, 100 generaciones, torneo 2,
+cruce de un punto $p_c=0{,}7$, volteo de bit $p_m=0{,}001$, élite 2, $p_{\text{inicial}}=0{,}3$, $\lambda=0{,}1$, parada a 25 generaciones sin mejora \\
 Agrupamiento & LSA 100 dimensiones; $k$-medias (\texttt{n\_init}=10) y Ward; $k\in\{2,\dots,20\}$ \\
 Validación & \texttt{StratifiedGroupKFold}, 5 pliegues externos y 3 internos, grupo = artículo/sección \\
 \bottomrule

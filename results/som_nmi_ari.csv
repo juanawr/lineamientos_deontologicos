@@ -1,0 +1,7 @@
+rejilla,referencia,NMI,ARI,error_cuantizacion,error_topografico
+3x3,profesión,0.058,0.02,1.012,0.583
+3x3,documento,0.098,0.023,1.012,0.583
+3x3,origen,0.056,0.012,1.012,0.583
+8x8,profesión,0.153,0.035,0.954,0.644
+8x8,documento,0.238,0.065,0.954,0.644
+8x8,origen,0.084,0.011,0.954,0.644

@@ -15,12 +15,16 @@ AZUL, NARANJA, GRIS = "#2a6f97", "#e09f3e", "#7a7a7a"
 def comparativa_modelos():
     r = pd.read_csv("results/red_neuronal_pliegues.csv")
     g = pd.read_csv("results/genetico_pliegues.csv")
-    filas = [r.rename(columns={"f1_macro": "f1"})[["modelo", "f1"]]]
-    filas.append(pd.DataFrame({"modelo": "SVM + GA (7 % vocab.)", "f1": g.f1_ga}))
-    filas.append(pd.DataFrame({"modelo": "SVM + chi² (7 % vocab.)", "f1": g.f1_chi2}))
+    c = pd.read_csv("results/modelos_clase_pliegues.csv")
+    pct = f"{100 * g.fraccion.mean():.0f} %"
+    filas = [r.rename(columns={"f1_macro": "f1"})[["modelo", "f1"]],
+             c.rename(columns={"f1_macro": "f1"})[["modelo", "f1"]]]
+    filas.append(pd.DataFrame({"modelo": f"SVM + GA ({pct} vocab.)", "f1": g.f1_ga}))
+    filas.append(pd.DataFrame({"modelo": f"SVM + chi² ({pct} vocab.)", "f1": g.f1_chi2}))
     d = pd.concat(filas).groupby("modelo", sort=False).f1.agg(["mean", "std"]).sort_values("mean")
-    colores = [AZUL if "SVM" in m or "logística" in m else NARANJA for m in d.index]
-    fig, ax = plt.subplots(figsize=(6.5, 3.8))
+    colores = ["#3a9e5f" if ("PCA" in m or "Newton" in m or "a mano" in m) else
+               (AZUL if "SVM" in m or "logística" in m else NARANJA) for m in d.index]
+    fig, ax = plt.subplots(figsize=(7, 4.6))
     ax.barh(d.index, d["mean"], xerr=d["std"], color=colores, capsize=3)
     for i, v in enumerate(d["mean"]):
         ax.text(v + d["std"].iloc[i] + 0.01, i, f"{v:.3f}", va="center", fontsize=8)
