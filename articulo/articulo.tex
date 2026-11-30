@@ -772,17 +772,17 @@ la semilla 42. Desde la raíz del repositorio:
 \begin{verbatim}
 pip install -r requirements.txt
 python src/extract_dataset.py --xlsx "data/raw/<Anexo III>.xlsx"
-python src/eda.py                # Figura 1, temas NMF
-python src/experimentos.py       # Tabla 2, Figura 2
-python src/ajuste.py             # Tabla 3 (validación anidada, ~2 min)
-python src/red_neuronal.py       # Figura 3 (~4 min)
-python src/genetico.py           # Figura 4 (~3 min, 5 procesos)
-python src/generalizacion.py     # Tabla 4, Figura 5
-python src/no_supervisado.py     # Figura 6
+python src/eda.py                # análisis exploratorio, temas NMF
+python src/experimentos.py       # modelos lineales E1-E3
+python src/ajuste.py             # validación anidada (~2 min)
+python src/red_neuronal.py       # MLP scikit-learn (~4 min)
+python src/genetico.py           # algoritmo genético (~5 min)
+python src/generalizacion.py     # E4 por documento, E5
+python src/no_supervisado.py     # k-medias y Ward
 python src/modelos_clase.py      # modelos de clase sobre PCA
 python src/pca_som.py            # PCA y mapa de Kohonen
-python src/interpretabilidad.py  # Tabla 5, Figura 7, enmascarado reforzado
-python src/figuras_articulo.py   # Figuras 3 y 4
+python src/interpretabilidad.py  # términos, errores, enmascarado reforzado
+python src/figuras_articulo.py   # figuras de comparación y del genético
 \end{verbatim}
 
 \begin{table}[ht]
