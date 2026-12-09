@@ -93,6 +93,16 @@ El azar con 9 clases equilibradas da ≈ 0,11. Detalle en `results/`.
 | texto | Párrafo limpio |
 | n_palabras | Número de palabras |
 
+## Defensa oral
+
+La carpeta `defensa/` contiene la presentación (`presentacion_defensa.pptx`, con notas del orador,
+y su versión en PDF). Para la demostración en directo:
+
+```bash
+python src/modelos_clase.py   # PCA + regresión logística Newton + red ReLU a mano (< 1 min)
+python src/pca_som.py         # PCA y mapa de Kohonen (< 1 min)
+```
+
 ## Fuente
 
 Ministerio de Salud y Protección Social de Colombia (2022). Lineamientos para la elaboración y
